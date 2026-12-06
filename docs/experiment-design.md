@@ -16,7 +16,7 @@ A two-qubit work register encodes only the orbit 1 -> 2 -> 4 -> 8 -> 1. The cycl
 
 The full circuit uses eight qubits. The orbit-encoded circuit uses five (three counting plus two work). This is an encoding-level comparison, not a QShrink-discovered qubit deletion. Reports must keep this distinction explicit.
 
-Both circuit builders append a two-gate local work-register epilogue after inverse QFT. It is deliberately included as a removable, output-irrelevant tail so the QShrink deletion pass has a concrete optimization target; the epilogue is not part of the canonical algorithm.
+Both circuit builders append a two-X identity pair on one work qubit after inverse QFT. The pair is a seeded reduction target, not part of the canonical algorithm. It can be removed as a range while preserving the complete statevector; deleting either X alone changes that state.
 
 ## Inverse QFT
 
@@ -24,13 +24,13 @@ The counting register uses little-endian QCI qubit numbering. The inverse QFT is
 
 ## Oracle policy
 
-QShrink accepts a candidate when its FailureOracle returns FAIL. This experiment intentionally maps the desired preservation property to FAIL: the complete counting-register probability vector must match the expected order-four distribution within absolute tolerance 1e-8.
+QShrink accepts a candidate when its FailureOracle returns FAIL. This experiment intentionally maps the desired preservation property to FAIL: the complete candidate statevector must match the baseline statevector up to one global phase within absolute tolerance 1e-8. This stronger contract prevents a candidate from deleting modular exponentiation while merely synthesizing the same counting-register marginal.
 
 - Full four-bit counting register: outcomes 0, 4, 8, and 12 each have probability 1/4.
 - Three-bit orbit-encoded counting register: outcomes 0, 2, 4, and 6 each have probability 1/4.
 - Every other outcome has probability zero.
 
-The oracle aggregates exact state-vector probabilities over the work register and compares every counting-register bin. It does not compare raw amplitudes or require a fixed global phase. Simulation errors return INCONCLUSIVE. The final returned circuit is evaluated independently again after QShrink finishes.
+The baseline is first checked against the expected counting-register distribution. Candidate checks compare every complex statevector amplitude after removing one global phase; this preserves the complete pure state, not merely its counting marginal. Simulation errors return INCONCLUSIVE. The final returned circuit is evaluated independently again after QShrink finishes.
 
 ## Reduction arms
 
@@ -42,6 +42,6 @@ Each arm records original/final resource counts, oracle decisions, termination s
 
 ## Interpretation
 
-A completed result is 1-minimal relative to enabled atomic operators and the exact probability-distribution oracle. It is not globally minimal. Preserving the counting-register distribution does not imply preservation of all unobserved work-register details or equivalence for arbitrary downstream consumers.
+A completed result is 1-minimal relative to enabled atomic operators and the exact probability-distribution oracle. It is not globally minimal. The full-statevector oracle preserves the prepared pure state up to global phase for this exact input state. It does not prove unitary equivalence on every possible input or equivalence for arbitrary downstream consumers.
 
 Logical controlled-SWAP counts are not native hardware gate counts. Gate depth is a conservative dependency estimate, not a device schedule. No physical runtime or fault-tolerance estimate is implied.
