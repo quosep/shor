@@ -1,29 +1,29 @@
-# quosep-shor-shrink
+# Quosep Shor Shrink Experiments
 
-A reproducible experiment harness for reducing Shor order-finding circuits with QShrink.
+A reproducible experiment harness for applying QShrink to Shor order finding.
 
 ## Implemented instance
 
-The first experiment targets N=15 and a=2, whose multiplicative order is r=4. It builds two explicit QCI circuits:
+The first target is N=15 and a=2, whose multiplicative order is r=4. Two explicit QCI circuits are generated:
 
-- Full representation: four counting qubits and four work qubits. The work-register modular multiplication by 2 modulo 15 is a cyclic rotation of the four-bit word. This permutation is correct for all 16 work-register basis states, including 0 and 15.
-- Orbit-encoded representation: three counting qubits and two work qubits. The work register encodes only the four-element orbit 1 -> 2 -> 4 -> 8 -> 1. The controlled cycle is implemented using QCI controlled-X and controlled-SWAP operations. This is an exact phase-estimation representation of the known orbit, but it is not a general modular multiplier for arbitrary residues.
+- Full representation: four counting qubits and four work qubits. Multiplication by 2 modulo 15 is implemented as a cyclic rotation of the four-bit work word. This is a permutation over all 16 basis states, including 0 and 15.
+- Orbit-encoded representation: three counting qubits and two work qubits. The work register encodes only the four-state orbit 1 -> 2 -> 4 -> 8 -> 1. Its controlled cycle is implemented with QCI controlled-X and controlled-SWAP gates. This is exact for the known orbit, but is not a general modular multiplier for arbitrary residues.
 
-The two representations use 8 and 5 logical qubits respectively. This 8-to-5 comparison is an algorithm/representation-level encoding optimization, not a transformation discovered by QShrink. The QShrink reductions are measured independently within each representation.
+The representations use 8 and 5 logical qubits. This is an encoding-level comparison, not a reduction discovered by QShrink. QShrink is run separately on each circuit.
 
 ## Oracle contract
 
-QShrink is a failure-preserving reducer. The experiment adapter therefore maps the desired property to its FAIL outcome:
+QShrink is failure-preserving. The experiment adapter maps the desired preservation property to its FAIL outcome:
 
-- FAIL: the exact counting-register probability distribution still matches the order-four phase-estimation distribution.
-- PASS: at least one output-bin probability differs beyond tolerance.
+- FAIL: the complete counting-register probability vector matches the expected order-four phase distribution.
+- PASS: any output-bin probability differs beyond tolerance.
 - INCONCLUSIVE: simulation or candidate evaluation cannot be completed.
 
-The full representation expects probabilities 1/4 at counting outcomes 0, 4, 8, and 12, and zero elsewhere. The orbit-encoded representation expects probabilities 1/4 at outcomes 0, 2, 4, and 6, and zero elsewhere. QSim's exact state-vector runner is used; no finite-shot sampling is involved. The final QShrink circuit is evaluated independently once more before it is reported.
+The full representation expects probability 1/4 at outcomes 0, 4, 8, and 12. The orbit-encoded representation expects probability 1/4 at outcomes 0, 2, 4, and 6. All other bins must be zero. QSim's exact state-vector runner is used, and the final QShrink result is independently checked again.
 
 ## Resource metrics
 
-The executable reports declared and active qubits, QCI operation count, gate count, controlled-gate count, two-qubit logical operation count, ASAP dependency depth, and gate distribution. The two-qubit metric counts target and control operands, so controlled one-target gates are included.
+The executable reports declared and active qubits, QCI operation and gate counts, controlled-gate count, logical two-qubit operation count, dependency depth, and gate distribution.
 
 Run:
 
@@ -33,18 +33,18 @@ Run:
 ## Reduction strategy
 
 - Full representation: ordinary QShrink operation deletion and unused-qubit removal.
-- Orbit-encoded representation: output-directed causal-cone reduction followed by the same QShrink operators.
-- QProof rewrites are disabled. The current QProof-backed rewrite context does not cover the controlled-SWAP and parameterized phase operations in these circuits.
+- Orbit-encoded representation: output-directed causal-cone proposal for the counting register, followed by ordinary QShrink operators.
+- QProof rewrites are disabled because the current formalized rewrite context does not cover the controlled-SWAP and parameterized phase operations used here.
 
-A completed QShrink result is 1-minimal only relative to the enabled operators and this exact distribution oracle. It is not a globally minimum Shor circuit.
+A completed QShrink result is 1-minimal only relative to the enabled operators and this exact probability-distribution oracle. It is not a globally minimum Shor circuit.
 
-## Important limitations
+## Limitations
 
 - This is a small order-finding experiment for a known N=15, a=2 instance, not a scalable factoring implementation.
-- The orbit-encoded representation assumes the orbit is known. Its lower qubit count must not be presented as a general-purpose reduction of modular exponentiation.
-- The oracle verifies the phase-estimation counting-register distribution. It does not yet run classical continued-fractions post-processing or derive factors.
-- Controlled-SWAP is counted as one logical QCI operation. No native gate decomposition or hardware fault-tolerance cost is inferred.
-- The reported depth is a conservative wire-dependency estimate, not a calibrated hardware schedule.
-- The experiment preserves the counting-register distribution, not necessarily every detail of the unobserved work-register state.
+- The orbit encoding assumes the orbit is known. Its smaller qubit count must not be presented as a general reduction for arbitrary modular exponentiation.
+- The oracle checks the phase-estimation counting-register distribution. Classical continued-fractions post-processing and factor extraction are not yet implemented.
+- Controlled-SWAP is counted as one logical QCI operation; no hardware-native decomposition or fault-tolerance cost is inferred.
+- Depth is a conservative wire-dependency estimate, not a calibrated hardware schedule.
+- The observable contract preserves the counting-register distribution, not every detail of the unobserved work-register state.
 
 QCI, QSim, and QShrink are pinned to immutable Git revisions in Cargo.toml.
