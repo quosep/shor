@@ -11,7 +11,7 @@ The first target is N=15 and a=2, whose multiplicative order is r=4. Two explici
 
 The representations use 8 and 5 logical qubits. This is an encoding-level comparison, not a reduction discovered by QShrink. QShrink is run separately on each circuit with `proof_rewrites` enabled. The unitary-only circuit context is eligible for QProof's arbitrary-context theorems; the experiment reports the proof-context status and pinned catalog provenance.
 
-Each baseline also contains a clearly marked two-X identity pair on one work qubit after inverse QFT. QShrink can remove the pair as a range while preserving the complete statevector; neither X can be removed individually. This seeded identity pair is a test target, not part of the canonical Shor algorithm.
+Each baseline also contains a clearly marked two-X identity pair on one work qubit after inverse QFT. Neither X can be removed individually without changing the statevector. With proof rewrites enabled, QProof's `pauli.x.involution` theorem cancels the pair to an identity operation, which QShrink then removes under the failure oracle. This seeded identity pair is a test target, not part of the canonical Shor algorithm.
 
 ## Oracle contract
 
@@ -51,18 +51,19 @@ A completed QShrink result is 1-minimal only relative to the enabled operators a
 
 QCI, QSim, and QShrink are pinned to immutable Git revisions in Cargo.toml. QShrink's proof rewrite family consumes the shared QProof catalog at source revision `5cd86f3e3318fb7773fdac051e06f915060c7d61`.
 
-## First measured run
+## Latest proof-aware measured run
 
-The end-to-end GitHub Actions run completed successfully (run 27). Both circuits reached QShrink status OneMinimal with termination Completed, and the final exact-state checks retained expected-peak probability 1.0.
+[CI run #36](https://github.com/quosep/shor-shrink/actions/runs/47614790359) completed formatting, Clippy, all six tests, and the release experiment successfully. Both circuits reached QShrink status `OneMinimal` with termination `Completed`, and the final full-statevector checks preserved probability 1.0. Both reported proof context `Verified` and the pinned QProof catalog source revision.
 
 | Representation | Before | After QShrink | Gate reduction |
 |---|---:|---:|---:|
-| Full 4+4 | 8 qubits, 34 gates, 17 two-qubit ops, depth 18 | 8 qubits, 20 gates, 8 two-qubit ops, depth 10 | 14 gates (41.2%) |
+| Full 4+4 | 8 qubits, 34 gates, 17 two-qubit ops, depth 18 | 8 qubits, 18 gates, 8 two-qubit ops, depth 10 | 16 gates (47.1%) |
 | Orbit 3+2 | 5 qubits, 21 gates, 10 two-qubit ops, depth 12 | 5 qubits, 15 gates, 8 two-qubit ops, depth 10 | 6 gates (28.6%) |
 
-Controlled-gate counts changed from 15 to 6 in the full circuit and from 9 to 7 in the orbit-encoded circuit.
+Controlled-gate counts changed from 15 to 6 in the full circuit and from 9 to 7 in the orbit-encoded circuit. QShrink made 228 oracle calls for the full representation and 86 for the orbit-encoded representation.
+
+The full representation accepted a formal `pauli.x.involution` proof rewrite for the adjacent X/X identity pair, then removed the resulting I operation. This is a reduction that the single-operation deletion operator cannot discover by itself. The orbit-encoded run accepted the causal-cone reduction; its seeded work-register X/X tail was already outside the selected counting-register cone, so no separate proof rewrite was needed there.
 
 Important distinction: QShrink reduced gate operations but did not reduce qubit count within either representation. The 8-to-5 qubit reduction comes from the separately designed orbit encoding, which is specific to the known N=15, a=2 orbit. It is not a general-purpose Shor circuit transformation.
 
-The oracle compares the entire final statevector against the baseline up to global phase. A regression test confirms that deleting all operations (and thereby discarding modular exponentiation) is rejected, while removing the complete seeded X/X identity tail is accepted. Six unit tests passed, and CI verified formatting, Clippy, tests, and the executable experiment. See [CI run 27](https://github.com/quosep/shor-shrink/actions/runs/47607387172).
-
+The oracle compares the entire final statevector against the baseline up to global phase. Deleting all operations (and thereby discarding modular exponentiation) is rejected. This experiment still checks only one prepared input state; it does not establish unitary equivalence for every possible input.
