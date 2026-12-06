@@ -62,8 +62,12 @@ fn push_controlled_phase(circuit: &mut Circuit, control: u32, target: u32, angle
 
 /// Appends an inverse QFT for a little-endian counting register.
 fn append_inverse_qft(circuit: &mut Circuit, counting_qubits: u32) {
-    // Qubit 0 is the least-significant bit. The corresponding forward QFT
-    // visits targets from high to low; its inverse visits them low to high.
+    // Undo the final bit-reversal of the forward QFT first.
+    for low in 0..(counting_qubits / 2) {
+        let high = counting_qubits - 1 - low;
+        push_gate(circuit, Gate::Swap, vec![low, high]);
+    }
+    // Qubit 0 is the least-significant bit. The inverse visits targets low to high.
     for target in 0..counting_qubits {
         for control in 0..target {
             let distance = target - control;
