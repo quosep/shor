@@ -1,0 +1,15 @@
+[package]
+name = "quosep-shor-shrink"
+version = "0.1.0"
+edition = "2021"
+description = "Shor order-finding circuit resource-reduction experiments for Quosep"
+license = "Apache-2.0"
+
+[dependencies]
+quosep-qci = { git = "https://github.com/quosep/qci", rev = "58230c4e90c189a62f125ded9116c4f4eea54140" }
+quosep-qshrink = { git = "https://github.com/quosep/qshrink", rev = "47481212100" }
+quosep-qsim = { git = "https://github.com/quosep/qsim", rev = "b62c496c02452ece42db77589fecb08f0cb7e66d" }
+thiserror = "2"
+
+[dev-dependencies]
+approx = "0.5"
