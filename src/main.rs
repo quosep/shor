@@ -29,7 +29,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         full_result.shrink.oracle_calls,
         full_result.preserved_probability
     );
-    for entry in full_result.shrink.trace.iter().filter(|entry| entry.accepted) {
+    for entry in full_result
+        .shrink
+        .trace
+        .iter()
+        .filter(|entry| entry.accepted)
+    {
         println!("  accepted_reduction={:?}", entry.reduction);
     }
 
@@ -42,7 +47,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         compact_result.shrink.oracle_calls,
         compact_result.preserved_probability
     );
-    for entry in compact_result.shrink.trace.iter().filter(|entry| entry.accepted) {
+    for entry in compact_result
+        .shrink
+        .trace
+        .iter()
+        .filter(|entry| entry.accepted)
+    {
         println!("  accepted_reduction={:?}", entry.reduction);
     }
     Ok(())
