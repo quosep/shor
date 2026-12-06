@@ -2,73 +2,44 @@
 
 ## Scope
 
-Use the small (N=15, a=2) order-finding instance as a correctness and
-resource-accounting fixture. The target is the quantum order-finding circuit,
-not the classical post-processing that derives factors from a measured phase.
+The initial fixture is N=15, a=2, with multiplicative order r=4. The experiment measures the quantum order-finding circuit and its observable counting-register distribution. Classical continued-fractions post-processing and factor extraction are outside the first implementation.
 
-## Why the oracle compares an observable
+## Circuit representations
 
-QShrink preserves a caller-defined predicate, not arbitrary circuit
-equivalence. The experiment's predicate is equality of the counting-register
-probability distribution (within a documented tolerance) relative to the
-baseline. This permits removal of irrelevant work-register behavior while
-preserving the chosen observable. It does not establish equality of the full
-quantum state or equivalence for every possible downstream consumer.
+### Full four-bit modular arithmetic
 
-The comparison must aggregate probabilities over all basis states sharing
-the same counting-register value. State-vector global phase is thereby
-irrelevant. The register bit ordering must be fixed in one place and covered
-by tests.
+The four-bit work register stores an integer x in 0..15. Multiplication by 2 modulo 15 is implemented by a cyclic left rotation of its four bits. This operation is a permutation over the complete 16-state basis, including the fixed encodings 0 and 15. Controlled powers are compiled as controlled-SWAP networks.
 
-## Circuit requirements
+### Orbit-encoded work register
 
-The baseline must be a concrete QCI circuit. Modular multiplication
-(x \mapsto a x \bmod N) must be reversibly decomposed into the supported
-QCI gate set. A high-level opaque operation or a host-language calculation
-must not be counted as a QCI gate.
+A two-qubit work register encodes only the orbit 1 -> 2 -> 4 -> 8 -> 1. The cycle 00 -> 01 -> 11 -> 10 -> 00 is implemented by X on the high work bit followed by SWAP. Controlled repetitions implement the required powers. This is exact on the declared invariant four-state orbit but is not a general-purpose modular multiplier.
 
-For each controlled modular multiplication:
-- preserve reversibility over the complete encoded work-register domain;
-- define behavior for basis states outside the valid residue range;
-- prove/test that the transformation is a permutation;
-- decompose into controlled QCI gates and validate every operand/control;
-- document ancilla usage and whether each ancilla is returned to its initial
-  state.
+The full circuit uses eight qubits. The orbit-encoded circuit uses five (three counting plus two work). This is an encoding-level comparison, not a QShrink-discovered qubit deletion. Resource reports must keep this distinction explicit.
 
-The inverse QFT must likewise be decomposed into QCI gates. Any approximation
-or omitted small-angle rotation must be an explicit experiment parameter.
+## Inverse QFT
+
+The counting register uses little-endian QCI qubit numbering. The inverse QFT is decomposed into SWAP, controlled-phase, and Hadamard operations. A controlled phase is synthesized from a controlled Rz on the target and an Rz correction on the control wire. The gate sequence and bit order are covered by the ideal-distribution tests.
 
 ## Oracle policy
 
-1. Run the baseline with QSim's exact state-vector runner.
-2. Aggregate the probability distribution on the counting register.
-3. For each candidate, repeat the same execution and aggregation.
-4. Return FAIL only if all output probabilities agree within the declared
-   absolute/relative tolerance and all required structural invariants hold.
-5. Return PASS if the observable differs beyond tolerance.
-6. Return INCONCLUSIVE for execution failure, invalid numerical values, or
-   ambiguous comparison.
+QShrink's native contract accepts a candidate when the caller's FailureOracle returns FAIL. This experiment intentionally maps the desired preservation property to FAIL: the complete counting-register probability vector must match the expected order-four distribution within an absolute tolerance of 1e-8.
 
-The oracle must not compare only the single most likely bin: that could hide
-meaningful distribution changes.
+- Full four-bit counting register: outcomes 0, 4, 8, and 12 each have probability 1/4.
+- Three-bit orbit-encoded counting register: outcomes 0, 2, 4, and 6 each have probability 1/4.
+- Every other outcome has probability zero.
 
-## Experimental arms
+The oracle aggregates exact state-vector probabilities over the work register and compares every counting-register bin. It does not compare raw amplitudes or require a fixed global phase. Simulation errors return INCONCLUSIVE. The final returned circuit is independently evaluated again after QShrink finishes.
 
-- A: ordinary QShrink defaults.
-- B: causal-cone pre-reduction using the declared counting-register outputs.
-- C: proof rewrites enabled, only if the full-circuit proof context is
-  reported Verified. Unavailable means this arm is not applicable, not a pass.
+## Reduction arms
 
-Each arm starts from the identical baseline and uses identical oracle policy
-and budgets. Record the exact QCI, QSim, QShrink, and QProof source revisions.
+- Full circuit: ordinary operation deletion and unused-qubit removal.
+- Orbit-encoded circuit: output-directed causal-cone proposal for the counting register, then ordinary QShrink operators.
+- QProof rewrite arm is disabled because the current formalized context does not cover the controlled-SWAP and parameterized controlled-phase operations in this circuit.
+
+Every arm records the original/final resource counts, oracle decisions, termination status, and final observable-preservation check.
 
 ## Interpretation
 
-A completed QShrink result is 1-minimal only relative to its enabled atomic
-operators and oracle. It is not globally minimum. A reduction accepted by the
-observable oracle may change unobserved work-register state; state clearly
-that the result preserves the chosen counting-register distribution, not
-necessarily the full unitary or all downstream semantics.
+A completed result is 1-minimal relative to enabled atomic operators and the exact probability-distribution oracle. It is not globally minimal. Preserving the counting-register distribution does not imply preservation of all unobserved work-register details or equivalence for arbitrary downstream consumers.
 
-Logical resource counts do not imply physical runtime, fault-tolerance cost,
-or quantum hardware feasibility.
+Logical controlled-SWAP counts are not native hardware gate counts. Gate depth is a conservative dependency estimate, not a device schedule. No physical runtime or fault-tolerance estimate is implied.
