@@ -447,8 +447,7 @@ mod tests {
         let circuit = build_full_shor_order_finding();
         circuit.validate().unwrap();
         let probabilities =
-            ShorPreservationOracle::counting_distribution(&circuit, FULL_COUNTING_QUBITS)
-                .unwrap();
+            ShorPreservationOracle::counting_distribution(&circuit, FULL_COUNTING_QUBITS).unwrap();
         assert_expected_peaks(&probabilities, &[0, 4, 8, 12]);
         let mut oracle = ShorPreservationOracle::full(&circuit).unwrap();
         assert_eq!(oracle.evaluate(&circuit), OracleOutcome::Fail);
