@@ -24,16 +24,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     print_metrics("full-4x4/after", &full_result.after);
     println!(
         "  status={:?} termination={:?} oracle_calls={} preserved_probability={:.12}",
-        full_result.shrink.status, full_result.shrink.termination_reason,
-        full_result.shrink.oracle_calls, full_result.preserved_probability
+        full_result.shrink.status,
+        full_result.shrink.termination_reason,
+        full_result.shrink.oracle_calls,
+        full_result.preserved_probability
     );
 
     let compact_result = shrink_orbit_encoded_circuit(&compact)?;
-    print_metrics("orbit-2x2/after", &compact_result.after);
+    print_metrics("orbit-3x2/after", &compact_result.after);
     println!(
         "  status={:?} termination={:?} oracle_calls={} preserved_probability={:.12}",
-        compact_result.shrink.status, compact_result.shrink.termination_reason,
-        compact_result.shrink.oracle_calls, compact_result.preserved_probability
+        compact_result.shrink.status,
+        compact_result.shrink.termination_reason,
+        compact_result.shrink.oracle_calls,
+        compact_result.preserved_probability
     );
     Ok(())
 }
