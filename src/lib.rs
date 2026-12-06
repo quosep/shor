@@ -553,7 +553,10 @@ mod tests {
 
         assert_eq!(optimized.accepted_rewrites, 1);
         assert_eq!(optimized.after.gates + 1, optimized.before.gates);
-        assert_eq!(optimized.circuit.operations.len() + 1, circuit.operations.len());
+        assert_eq!(
+            optimized.circuit.operations.len() + 1,
+            circuit.operations.len()
+        );
         assert!(optimized
             .applied_rewrites
             .iter()
