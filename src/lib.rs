@@ -232,12 +232,20 @@ impl ShorPreservationOracle {
         Self::new(circuit, COMPACT_COUNTING_QUBITS, vec![0, 2, 4, 6])
     }
 
-    fn new(circuit: &Circuit, counting_qubits: u32, expected_peaks: Vec<usize>) -> Result<Self, String> {
+    fn new(
+        circuit: &Circuit,
+        counting_qubits: u32,
+        expected_peaks: Vec<usize>,
+    ) -> Result<Self, String> {
         let baseline_state = statevector_pairs(circuit)?;
         let probabilities = counting_distribution_from_pairs(&baseline_state, counting_qubits);
         let expected_probability = 1.0 / expected_peaks.len() as f64;
         for (index, actual) in probabilities.iter().enumerate() {
-            let expected = if expected_peaks.contains(&index) { expected_probability } else { 0.0 };
+            let expected = if expected_peaks.contains(&index) {
+                expected_probability
+            } else {
+                0.0
+            };
             if (actual - expected).abs() > PROBABILITY_TOLERANCE {
                 return Err(format!(
                     "baseline counting distribution is invalid at bin {index}: expected {expected}, got {actual}"
@@ -257,7 +265,10 @@ impl ShorPreservationOracle {
         self.last_preserved_probability
     }
 
-    pub fn counting_distribution(circuit: &Circuit, counting_qubits: u32) -> Result<Vec<f64>, String> {
+    pub fn counting_distribution(
+        circuit: &Circuit,
+        counting_qubits: u32,
+    ) -> Result<Vec<f64>, String> {
         let state = statevector_pairs(circuit)?;
         Ok(counting_distribution_from_pairs(&state, counting_qubits))
     }
@@ -266,9 +277,11 @@ impl ShorPreservationOracle {
         if candidate.len() != self.baseline_state.len() {
             return false;
         }
-        let Some(reference_index) = self.baseline_state.iter().position(|(re, im)| {
-            re * re + im * im > PROBABILITY_TOLERANCE * PROBABILITY_TOLERANCE
-        }) else {
+        let Some(reference_index) = self
+            .baseline_state
+            .iter()
+            .position(|(re, im)| re * re + im * im > PROBABILITY_TOLERANCE * PROBABILITY_TOLERANCE)
+        else {
             return false;
         };
         let (base_re, base_im) = self.baseline_state[reference_index];
@@ -283,17 +296,23 @@ impl ShorPreservationOracle {
         let phase_re = phase_re / phase_norm;
         let phase_im = phase_im / phase_norm;
 
-        self.baseline_state.iter().zip(candidate).all(|(base, actual)| {
-            let expected_re = base.0 * phase_re - base.1 * phase_im;
-            let expected_im = base.0 * phase_im + base.1 * phase_re;
-            (actual.0 - expected_re).hypot(actual.1 - expected_im) <= PROBABILITY_TOLERANCE
-        })
+        self.baseline_state
+            .iter()
+            .zip(candidate)
+            .all(|(base, actual)| {
+                let expected_re = base.0 * phase_re - base.1 * phase_im;
+                let expected_im = base.0 * phase_im + base.1 * phase_re;
+                (actual.0 - expected_re).hypot(actual.1 - expected_im) <= PROBABILITY_TOLERANCE
+            })
     }
 }
 
 fn statevector_pairs(circuit: &Circuit) -> Result<Vec<(f64, f64)>, String> {
     let state = run_statevector(circuit).map_err(|error| error.to_string())?;
-    Ok(state.iter().map(|amplitude| (amplitude.re, amplitude.im)).collect())
+    Ok(state
+        .iter()
+        .map(|amplitude| (amplitude.re, amplitude.im))
+        .collect())
 }
 
 fn counting_distribution_from_pairs(state: &[(f64, f64)], counting_qubits: u32) -> Vec<f64> {
@@ -314,11 +333,11 @@ impl FailureOracle for ShorPreservationOracle {
                     self.last_preserved_probability = 0.0;
                     return OracleOutcome::Pass;
                 }
-                let probabilities = counting_distribution_from_pairs(
-                    &candidate_state,
-                    self.counting_qubits,
-                );
-                self.last_preserved_probability = self.expected_peaks.iter()
+                let probabilities =
+                    counting_distribution_from_pairs(&candidate_state, self.counting_qubits);
+                self.last_preserved_probability = self
+                    .expected_peaks
+                    .iter()
                     .map(|&index| probabilities[index])
                     .sum();
                 if self.preserves_state_up_to_global_phase(&candidate_state) {
@@ -416,7 +435,10 @@ mod tests {
     fn assert_expected_peaks(probabilities: &[f64], peaks: &[usize]) {
         for (index, actual) in probabilities.iter().enumerate() {
             let expected = if peaks.contains(&index) { 0.25 } else { 0.0 };
-            assert!((actual - expected).abs() < PROBABILITY_TOLERANCE, "bin {index}: {actual} != {expected}");
+            assert!(
+                (actual - expected).abs() < PROBABILITY_TOLERANCE,
+                "bin {index}: {actual} != {expected}"
+            );
         }
     }
 
@@ -424,7 +446,9 @@ mod tests {
     fn full_four_by_four_circuit_exposes_order_four_peaks() {
         let circuit = build_full_shor_order_finding();
         circuit.validate().unwrap();
-        let probabilities = ShorPreservationOracle::counting_distribution(&circuit, FULL_COUNTING_QUBITS).unwrap();
+        let probabilities =
+            ShorPreservationOracle::counting_distribution(&circuit, FULL_COUNTING_QUBITS)
+                .unwrap();
         assert_expected_peaks(&probabilities, &[0, 4, 8, 12]);
         let mut oracle = ShorPreservationOracle::full(&circuit).unwrap();
         assert_eq!(oracle.evaluate(&circuit), OracleOutcome::Fail);
@@ -435,7 +459,9 @@ mod tests {
     fn orbit_encoded_circuit_exposes_order_four_peaks() {
         let circuit = build_orbit_encoded_shor_order_finding();
         circuit.validate().unwrap();
-        let probabilities = ShorPreservationOracle::counting_distribution(&circuit, COMPACT_COUNTING_QUBITS).unwrap();
+        let probabilities =
+            ShorPreservationOracle::counting_distribution(&circuit, COMPACT_COUNTING_QUBITS)
+                .unwrap();
         assert_expected_peaks(&probabilities, &[0, 2, 4, 6]);
         let mut oracle = ShorPreservationOracle::orbit_encoded(&circuit).unwrap();
         assert_eq!(oracle.evaluate(&circuit), OracleOutcome::Fail);
