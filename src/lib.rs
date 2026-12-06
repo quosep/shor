@@ -95,7 +95,7 @@ fn append_unobserved_work_tail(circuit: &mut Circuit, work_qubit: u32) {
     // inverse QFT cannot change the counting-register marginal. QShrink should
     // remove these two seeded operations under the declared observable oracle.
     push_gate(circuit, Gate::X, vec![work_qubit]);
-    push_gate(circuit, Gate::Z, vec![work_qubit]);
+    push_gate(circuit, Gate::X, vec![work_qubit]);
 }
 
 /// Full four-bit multiplication by 2 modulo 15: rotate the work word left.
@@ -213,73 +213,115 @@ pub fn measure_metrics(circuit: &Circuit) -> CircuitMetrics {
     }
 }
 
-/// QShrink preserves FAIL. Here FAIL means the exact expected Shor phase
-/// distribution is preserved; PASS means the candidate no longer demonstrates
-/// the order-four phase-estimation result.
+/// QShrink preserves FAIL. Here FAIL means the complete output statevector
+/// matches the baseline up to global phase. This prevents a candidate from
+/// fabricating the same counting-register marginal while deleting modular arithmetic.
 pub struct ShorPreservationOracle {
     counting_qubits: u32,
     expected_peaks: Vec<usize>,
+    baseline_state: Vec<(f64, f64)>,
     last_preserved_probability: f64,
 }
 
 impl ShorPreservationOracle {
-    pub fn full() -> Self {
-        Self {
-            counting_qubits: FULL_COUNTING_QUBITS,
-            expected_peaks: vec![0, 4, 8, 12],
-            last_preserved_probability: 0.0,
-        }
+    pub fn full(circuit: &Circuit) -> Result<Self, String> {
+        Self::new(circuit, FULL_COUNTING_QUBITS, vec![0, 4, 8, 12])
     }
 
-    pub fn orbit_encoded() -> Self {
-        Self {
-            counting_qubits: COMPACT_COUNTING_QUBITS,
-            expected_peaks: vec![0, 2, 4, 6],
-            last_preserved_probability: 0.0,
+    pub fn orbit_encoded(circuit: &Circuit) -> Result<Self, String> {
+        Self::new(circuit, COMPACT_COUNTING_QUBITS, vec![0, 2, 4, 6])
+    }
+
+    fn new(circuit: &Circuit, counting_qubits: u32, expected_peaks: Vec<usize>) -> Result<Self, String> {
+        let baseline_state = statevector_pairs(circuit)?;
+        let probabilities = counting_distribution_from_pairs(&baseline_state, counting_qubits);
+        let expected_probability = 1.0 / expected_peaks.len() as f64;
+        for (index, actual) in probabilities.iter().enumerate() {
+            let expected = if expected_peaks.contains(&index) { expected_probability } else { 0.0 };
+            if (actual - expected).abs() > PROBABILITY_TOLERANCE {
+                return Err(format!(
+                    "baseline counting distribution is invalid at bin {index}: expected {expected}, got {actual}"
+                ));
+            }
         }
+
+        Ok(Self {
+            counting_qubits,
+            expected_peaks,
+            baseline_state,
+            last_preserved_probability: 1.0,
+        })
     }
 
     pub fn preserved_probability(&self) -> f64 {
         self.last_preserved_probability
     }
 
-    fn distribution(&self, circuit: &Circuit) -> Result<Vec<f64>, String> {
-        if circuit.num_qubits < self.counting_qubits {
-            return Err("candidate removed part of the counting register".into());
-        }
-        let state = run_statevector(circuit).map_err(|error| error.to_string())?;
-        let dimension = 1usize << self.counting_qubits;
-        let mask = dimension - 1;
-        let mut probabilities = vec![0.0; dimension];
-        for (basis, amplitude) in state.iter().enumerate() {
-            probabilities[basis & mask] += amplitude.norm_sqr();
-        }
-        Ok(probabilities)
+    pub fn counting_distribution(circuit: &Circuit, counting_qubits: u32) -> Result<Vec<f64>, String> {
+        let state = statevector_pairs(circuit)?;
+        Ok(counting_distribution_from_pairs(&state, counting_qubits))
     }
 
-    fn preserves_distribution(&self, probabilities: &[f64]) -> bool {
-        let expected_probability = 1.0 / self.expected_peaks.len() as f64;
-        probabilities.iter().enumerate().all(|(index, actual)| {
-            let expected = if self.expected_peaks.contains(&index) {
-                expected_probability
-            } else {
-                0.0
-            };
-            (actual - expected).abs() <= PROBABILITY_TOLERANCE
+    fn preserves_state_up_to_global_phase(&self, candidate: &[(f64, f64)]) -> bool {
+        if candidate.len() != self.baseline_state.len() {
+            return false;
+        }
+        let Some(reference_index) = self.baseline_state.iter().position(|(re, im)| {
+            re * re + im * im > PROBABILITY_TOLERANCE * PROBABILITY_TOLERANCE
+        }) else {
+            return false;
+        };
+        let (base_re, base_im) = self.baseline_state[reference_index];
+        let (candidate_re, candidate_im) = candidate[reference_index];
+        let denominator = base_re * base_re + base_im * base_im;
+        let phase_re = (candidate_re * base_re + candidate_im * base_im) / denominator;
+        let phase_im = (candidate_im * base_re - candidate_re * base_im) / denominator;
+        let phase_norm = (phase_re * phase_re + phase_im * phase_im).sqrt();
+        if phase_norm <= PROBABILITY_TOLERANCE {
+            return false;
+        }
+        let phase_re = phase_re / phase_norm;
+        let phase_im = phase_im / phase_norm;
+
+        self.baseline_state.iter().zip(candidate).all(|(base, actual)| {
+            let expected_re = base.0 * phase_re - base.1 * phase_im;
+            let expected_im = base.0 * phase_im + base.1 * phase_re;
+            (actual.0 - expected_re).hypot(actual.1 - expected_im) <= PROBABILITY_TOLERANCE
         })
     }
 }
 
+fn statevector_pairs(circuit: &Circuit) -> Result<Vec<(f64, f64)>, String> {
+    let state = run_statevector(circuit).map_err(|error| error.to_string())?;
+    Ok(state.iter().map(|amplitude| (amplitude.re, amplitude.im)).collect())
+}
+
+fn counting_distribution_from_pairs(state: &[(f64, f64)], counting_qubits: u32) -> Vec<f64> {
+    let dimension = 1usize << counting_qubits;
+    let mask = dimension - 1;
+    let mut probabilities = vec![0.0; dimension];
+    for (basis, (re, im)) in state.iter().enumerate() {
+        probabilities[basis & mask] += re * re + im * im;
+    }
+    probabilities
+}
+
 impl FailureOracle for ShorPreservationOracle {
     fn evaluate(&mut self, candidate: &Circuit) -> OracleOutcome {
-        match self.distribution(candidate) {
-            Ok(probabilities) => {
-                self.last_preserved_probability = self
-                    .expected_peaks
-                    .iter()
+        match statevector_pairs(candidate) {
+            Ok(candidate_state) => {
+                if candidate_state.len() != self.baseline_state.len() {
+                    self.last_preserved_probability = 0.0;
+                    return OracleOutcome::Pass;
+                }
+                let probabilities = counting_distribution_from_pairs(
+                    &candidate_state,
+                    self.counting_qubits,
+                );
+                self.last_preserved_probability = self.expected_peaks.iter()
                     .map(|&index| probabilities[index])
                     .sum();
-                if self.preserves_distribution(&probabilities) {
+                if self.preserves_state_up_to_global_phase(&candidate_state) {
                     OracleOutcome::Fail
                 } else {
                     OracleOutcome::Pass
@@ -291,7 +333,8 @@ impl FailureOracle for ShorPreservationOracle {
 }
 
 pub fn shrink_full_circuit(circuit: &Circuit) -> Result<ExperimentResult, String> {
-    run_shrink("full-4x4", circuit, ShorPreservationOracle::full(), false)
+    let oracle = ShorPreservationOracle::full(circuit)?;
+    run_shrink("full-4x4", circuit, oracle, false)
 }
 
 pub fn shrink_orbit_encoded_circuit(circuit: &Circuit) -> Result<ExperimentResult, String> {
@@ -370,11 +413,20 @@ fn run_shrink(
 mod tests {
     use super::*;
 
+    fn assert_expected_peaks(probabilities: &[f64], peaks: &[usize]) {
+        for (index, actual) in probabilities.iter().enumerate() {
+            let expected = if peaks.contains(&index) { 0.25 } else { 0.0 };
+            assert!((actual - expected).abs() < PROBABILITY_TOLERANCE, "bin {index}: {actual} != {expected}");
+        }
+    }
+
     #[test]
     fn full_four_by_four_circuit_exposes_order_four_peaks() {
         let circuit = build_full_shor_order_finding();
         circuit.validate().unwrap();
-        let mut oracle = ShorPreservationOracle::full();
+        let probabilities = ShorPreservationOracle::counting_distribution(&circuit, FULL_COUNTING_QUBITS).unwrap();
+        assert_expected_peaks(&probabilities, &[0, 4, 8, 12]);
+        let mut oracle = ShorPreservationOracle::full(&circuit).unwrap();
         assert_eq!(oracle.evaluate(&circuit), OracleOutcome::Fail);
         assert!((oracle.preserved_probability() - 1.0).abs() < PROBABILITY_TOLERANCE);
     }
@@ -383,7 +435,9 @@ mod tests {
     fn orbit_encoded_circuit_exposes_order_four_peaks() {
         let circuit = build_orbit_encoded_shor_order_finding();
         circuit.validate().unwrap();
-        let mut oracle = ShorPreservationOracle::orbit_encoded();
+        let probabilities = ShorPreservationOracle::counting_distribution(&circuit, COMPACT_COUNTING_QUBITS).unwrap();
+        assert_expected_peaks(&probabilities, &[0, 2, 4, 6]);
+        let mut oracle = ShorPreservationOracle::orbit_encoded(&circuit).unwrap();
         assert_eq!(oracle.evaluate(&circuit), OracleOutcome::Fail);
         assert!((oracle.preserved_probability() - 1.0).abs() < PROBABILITY_TOLERANCE);
     }
