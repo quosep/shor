@@ -11,13 +11,13 @@ The first target is N=15 and a=2, whose multiplicative order is r=4. Two explici
 
 The representations use 8 and 5 logical qubits. This is an encoding-level comparison, not a reduction discovered by QShrink. QShrink is run separately on each circuit.
 
-Each baseline also contains a clearly marked two-gate, work-register-only epilogue after inverse QFT. It is deliberately irrelevant to the counting-register observable and serves as a known removable tail for validating QShrink's observable-preserving deletion; it is not part of the canonical Shor algorithm.
+Each baseline also contains a clearly marked two-X identity pair on one work qubit after inverse QFT. QShrink can remove the pair as a range while preserving the complete statevector; neither X can be removed individually. This seeded identity pair is a test target, not part of the canonical Shor algorithm.
 
 ## Oracle contract
 
 QShrink is failure-preserving. The experiment adapter maps the desired preservation property to its FAIL outcome:
 
-- FAIL: the complete counting-register probability vector matches the expected order-four phase distribution.
+- FAIL: the complete statevector matches the baseline up to global phase. This prevents a candidate from reproducing only the counting marginal after deleting the modular exponentiation.
 - PASS: any output-bin probability differs beyond tolerance.
 - INCONCLUSIVE: simulation or candidate evaluation cannot be completed.
 
@@ -44,7 +44,7 @@ A completed QShrink result is 1-minimal only relative to the enabled operators a
 
 - This is a small order-finding experiment for a known N=15, a=2 instance, not a scalable factoring implementation.
 - The orbit encoding assumes the orbit is known. Its smaller qubit count must not be presented as a general reduction for arbitrary modular exponentiation.
-- The oracle checks the phase-estimation counting-register distribution. Classical continued-fractions post-processing and factor extraction are not yet implemented.
+- The baseline is separately checked against the expected phase-estimation counting-register distribution. Candidate reduction uses the stronger complete-statevector comparison. Classical continued-fractions post-processing and factor extraction are not yet implemented.
 - Controlled-SWAP is counted as one logical QCI operation; no hardware-native decomposition or fault-tolerance cost is inferred.
 - Depth is a conservative wire-dependency estimate, not a calibrated hardware schedule.
 - The observable contract preserves the counting-register distribution, not every detail of the unobserved work-register state.
