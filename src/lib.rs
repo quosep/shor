@@ -372,7 +372,7 @@ fn run_shrink(
         operators: ReductionOperators {
             operation_deletion: true,
             unused_qubit_removal: true,
-            proof_rewrites: false,
+            proof_rewrites: true,
         },
         max_oracle_calls: Some(20_000),
         wall_time_limit: Some(Duration::from_secs(30)),
