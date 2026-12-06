@@ -23,11 +23,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let full_result = shrink_full_circuit(&full)?;
     print_metrics("full-4x4/after", &full_result.after);
     println!(
-        "  status={:?} termination={:?} oracle_calls={} preserved_probability={:.12}",
+        "  status={:?} termination={:?} oracle_calls={} preserved_probability={:.12} proof_context={:?} proof_catalog={:?} proof_source_revision={:?}",
         full_result.shrink.status,
         full_result.shrink.termination_reason,
         full_result.shrink.oracle_calls,
-        full_result.preserved_probability
+        full_result.preserved_probability,
+        full_result.shrink.proof_context_status,
+        full_result.shrink.proof_catalog_revision,
+        full_result.shrink.proof_catalog_source_revision
     );
     for entry in full_result
         .shrink
@@ -41,11 +44,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let compact_result = shrink_orbit_encoded_circuit(&compact)?;
     print_metrics("orbit-3x2/after", &compact_result.after);
     println!(
-        "  status={:?} termination={:?} oracle_calls={} preserved_probability={:.12}",
+        "  status={:?} termination={:?} oracle_calls={} preserved_probability={:.12} proof_context={:?} proof_catalog={:?} proof_source_revision={:?}",
         compact_result.shrink.status,
         compact_result.shrink.termination_reason,
         compact_result.shrink.oracle_calls,
-        compact_result.preserved_probability
+        compact_result.preserved_probability,
+        compact_result.shrink.proof_context_status,
+        compact_result.shrink.proof_catalog_revision,
+        compact_result.shrink.proof_catalog_source_revision
     );
     for entry in compact_result
         .shrink
