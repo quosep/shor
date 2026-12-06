@@ -464,6 +464,24 @@ mod tests {
     }
 
     #[test]
+    fn oracle_rejects_a_candidate_that_drops_modular_exponentiation() {
+        let circuit = build_full_shor_order_finding();
+        let mut candidate = circuit.clone();
+        candidate.operations.clear();
+        let mut oracle = ShorPreservationOracle::full(&circuit).unwrap();
+        assert_eq!(oracle.evaluate(&candidate), OracleOutcome::Pass);
+    }
+
+    #[test]
+    fn oracle_accepts_removal_of_the_complete_identity_tail() {
+        let circuit = build_full_shor_order_finding();
+        let mut candidate = circuit.clone();
+        candidate.operations.truncate(candidate.operations.len() - 2);
+        let mut oracle = ShorPreservationOracle::full(&circuit).unwrap();
+        assert_eq!(oracle.evaluate(&candidate), OracleOutcome::Fail);
+    }
+
+    #[test]
     fn orbit_encoding_uses_fewer_qubits_than_full_circuit() {
         let full = build_full_shor_order_finding();
         let compact = build_orbit_encoded_shor_order_finding();
