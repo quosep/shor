@@ -40,7 +40,7 @@ The full representation expects probability 1/4 at outcomes 0, 4, 8, and 12. The
 
 The executable reports declared and active qubits, QCI operation and gate counts, controlled-gate count, logical two-qubit operation count, dependency depth, and gate distribution.
 
-<text>QOpt-only counts the X/X -> I replacement as one fewer operation. QShrink-only and QOpt -> QShrink reach the same final structural counts for these two instances.</text>
+QOpt-only counts the X/X -> I replacement as one fewer operation. QShrink-only and QOpt -> QShrink reach the same final structural counts for these two instances.
 
 | Representation | Baseline | QOpt only | QShrink only | QOpt -> QShrink |
 |---|---:|---:|---:|---:|
