@@ -2,6 +2,10 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use quosep_qci::{Circuit, Control, Gate, GateOperation, Operation};
+use quosep_qopt::egraph::{
+    qci::{optimize_qci_circuit, CircuitCostModel},
+    SaturationLimits,
+};
 use quosep_qshrink::{
     shrink, shrink_with_causal_cone, FailureOracle, OracleMetadata, OracleOutcome,
     ReductionOperators, ShrinkConfig, ShrinkRequest, ShrinkResult, TraceMode,
@@ -33,6 +37,55 @@ pub struct ExperimentResult {
     pub after: CircuitMetrics,
     pub shrink: ShrinkResult,
     pub preserved_probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QOptRewriteSummary {
+    pub rule_id: String,
+    pub source_operation_indices: Vec<usize>,
+    pub replacement_operation_count: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct QOptExperimentResult {
+    pub circuit: Circuit,
+    pub before: CircuitMetrics,
+    pub after: CircuitMetrics,
+    pub accepted_rewrites: usize,
+    pub equivalent_circuits: usize,
+    pub applied_rewrites: Vec<QOptRewriteSummary>,
+}
+
+/// Run the generic QOpt equality-saturation adapter on a validated QCI circuit.
+/// Only rewrites whose local and arbitrary-unitary-context proofs are Verified
+/// are admitted by QOpt.
+pub fn optimize_with_qopt(circuit: &Circuit) -> Result<QOptExperimentResult, String> {
+    let before = measure_metrics(circuit);
+    let optimized = optimize_qci_circuit(
+        circuit,
+        SaturationLimits::default(),
+        CircuitCostModel::GateCount,
+    )
+    .map_err(|error| error.to_string())?;
+    let after = measure_metrics(&optimized.circuit);
+    let applied_rewrites = optimized
+        .applied_rewrites
+        .iter()
+        .map(|rewrite| QOptRewriteSummary {
+            rule_id: rewrite.rule_id.clone(),
+            source_operation_indices: rewrite.source_operation_indices.clone(),
+            replacement_operation_count: rewrite.replacement_operation_count,
+        })
+        .collect();
+
+    Ok(QOptExperimentResult {
+        circuit: optimized.circuit,
+        before,
+        after,
+        accepted_rewrites: optimized.accepted_rewrites,
+        equivalent_circuits: optimized.equivalent_circuits,
+        applied_rewrites,
+    })
 }
 
 fn push_gate(circuit: &mut Circuit, gate: Gate, targets: Vec<u32>) {
@@ -490,6 +543,40 @@ mod tests {
         assert_eq!(full.num_qubits, 8);
         assert_eq!(compact.num_qubits, 5);
         assert!(compact.num_qubits < full.num_qubits);
+    }
+
+    #[test]
+    fn qopt_optimizes_full_shor_in_a_mixed_gate_context_and_preserves_state() {
+        let circuit = build_full_shor_order_finding();
+        let mut oracle = ShorPreservationOracle::full(&circuit).unwrap();
+        let optimized = optimize_with_qopt(&circuit).unwrap();
+
+        assert_eq!(optimized.accepted_rewrites, 1);
+        assert_eq!(optimized.after.gates + 1, optimized.before.gates);
+        assert_eq!(optimized.circuit.operations.len() + 1, circuit.operations.len());
+        assert!(optimized
+            .applied_rewrites
+            .iter()
+            .any(|rewrite| rewrite.rule_id == "pauli.x.involution"));
+        assert_eq!(oracle.evaluate(&optimized.circuit), OracleOutcome::Fail);
+        assert!((oracle.preserved_probability() - 1.0).abs() < PROBABILITY_TOLERANCE);
+    }
+
+    #[test]
+    fn qopt_optimizes_orbit_shor_in_a_mixed_gate_context_and_preserves_state() {
+        let circuit = build_orbit_encoded_shor_order_finding();
+        let mut oracle = ShorPreservationOracle::orbit_encoded(&circuit).unwrap();
+        let optimized = optimize_with_qopt(&circuit).unwrap();
+
+        assert_eq!(optimized.accepted_rewrites, 1);
+        assert_eq!(optimized.after.gates + 1, optimized.before.gates);
+        assert_eq!(optimized.circuit.operations.len() + 1, circuit.operations.len());
+        assert!(optimized
+            .applied_rewrites
+            .iter()
+            .any(|rewrite| rewrite.rule_id == "pauli.x.involution"));
+        assert_eq!(oracle.evaluate(&optimized.circuit), OracleOutcome::Fail);
+        assert!((oracle.preserved_probability() - 1.0).abs() < PROBABILITY_TOLERANCE);
     }
 
     #[test]
