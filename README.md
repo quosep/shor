@@ -9,7 +9,7 @@ The first target is N=15 and a=2, whose multiplicative order is r=4. Two explici
 - Full representation: four counting qubits and four work qubits. Multiplication by 2 modulo 15 is implemented as a cyclic rotation of the four-bit work word. This is a permutation over all 16 basis states, including 0 and 15.
 - Orbit-encoded representation: three counting qubits and two work qubits. The work register encodes only the four-state orbit 1 -> 2 -> 4 -> 8 -> 1. Its controlled cycle is implemented with QCI controlled-X and controlled-SWAP gates. This is exact for the known orbit, but is not a general modular multiplier for arbitrary residues.
 
-The representations use 8 and 5 logical qubits. This is an encoding-level comparison, not a reduction discovered by QShrink. QShrink is run separately on each circuit.
+The representations use 8 and 5 logical qubits. This is an encoding-level comparison, not a reduction discovered by QShrink. QShrink is run separately on each circuit with `proof_rewrites` enabled. The unitary-only circuit context is eligible for QProof's arbitrary-context theorems; the experiment reports the proof-context status and pinned catalog provenance.
 
 Each baseline also contains a clearly marked two-X identity pair on one work qubit after inverse QFT. QShrink can remove the pair as a range while preserving the complete statevector; neither X can be removed individually. This seeded identity pair is a test target, not part of the canonical Shor algorithm.
 
@@ -34,11 +34,11 @@ Run:
 
 ## Reduction strategy
 
-- Full representation: ordinary QShrink operation deletion and unused-qubit removal.
-- Orbit-encoded representation: output-directed causal-cone proposal for the counting register, followed by ordinary QShrink operators.
-- QProof rewrites are disabled because the current formalized rewrite context does not cover the controlled-SWAP and parameterized phase operations used here.
+- Full representation: QShrink operation deletion, unused-qubit removal, and opt-in QProof-backed rewrites.
+- Orbit-encoded representation: output-directed causal-cone proposal for the counting register, followed by the same QShrink operators.
+- QProof rewrites are enabled. The circuits contain only unitary QCI gate operations, so the arbitrary before/after context theorems apply even with controlled-SWAP and parameterized Rz gates elsewhere in the circuit. The current local rule set can formally cancel the seeded adjacent X/X pair; it does not yet simplify parameterized Rz rotations or discover adjacent controlled-SWAP pairs in these Shor circuits.
 
-A completed QShrink result is 1-minimal only relative to the enabled operators and this exact full-statevector oracle. It is not a globally minimum Shor circuit.
+A completed QShrink result is 1-minimal only relative to the enabled operators and this exact full-statevector oracle. Proof-backed candidates are still accepted only when the oracle returns FAIL. It is not a globally minimum Shor circuit.
 
 ## Limitations
 
@@ -49,7 +49,7 @@ A completed QShrink result is 1-minimal only relative to the enabled operators a
 - Depth is a conservative wire-dependency estimate, not a calibrated hardware schedule.
 - Full-state preservation is checked only for the one prepared input state; it does not establish unitary equivalence for every possible input.
 
-QCI, QSim, and QShrink are pinned to immutable Git revisions in Cargo.toml.
+QCI, QSim, and QShrink are pinned to immutable Git revisions in Cargo.toml. QShrink's proof rewrite family consumes the shared QProof catalog at source revision `5cd86f3e3318fb7773fdac051e06f915060c7d61`.
 
 ## First measured run
 
