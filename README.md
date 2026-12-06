@@ -50,3 +50,19 @@ A completed QShrink result is 1-minimal only relative to the enabled operators a
 - The observable contract preserves the counting-register distribution, not every detail of the unobserved work-register state.
 
 QCI, QSim, and QShrink are pinned to immutable Git revisions in Cargo.toml.
+
+## First measured run
+
+The end-to-end GitHub Actions run completed successfully (run 27). Both circuits reached QShrink status OneMinimal with termination Completed, and the final exact-state checks retained expected-peak probability 1.0.
+
+| Representation | Before | After QShrink | Gate reduction |
+|---|---:|---:|---:|
+| Full 4+4 | 8 qubits, 34 gates, 17 two-qubit ops, depth 18 | 8 qubits, 20 gates, 8 two-qubit ops, depth 10 | 14 gates (41.2%) |
+| Orbit 3+2 | 5 qubits, 21 gates, 10 two-qubit ops, depth 12 | 5 qubits, 15 gates, 8 two-qubit ops, depth 10 | 6 gates (28.6%) |
+
+Controlled-gate counts changed from 15 to 6 in the full circuit and from 9 to 7 in the orbit-encoded circuit.
+
+Important distinction: QShrink reduced gate operations but did not reduce qubit count within either representation. The 8-to-5 qubit reduction comes from the separately designed orbit encoding, which is specific to the known N=15, a=2 orbit. It is not a general-purpose Shor circuit transformation.
+
+The oracle compares the entire final statevector against the baseline up to global phase. A regression test confirms that deleting all operations (and thereby discarding modular exponentiation) is rejected, while removing the complete seeded X/X identity tail is accepted. Six unit tests passed, and CI verified formatting, Clippy, tests, and the executable experiment.
+
