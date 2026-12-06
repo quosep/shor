@@ -1,135 +1,355 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
-use quosep_qci::{Circuit, Operation};
-use thiserror::Error;
+use quosep_qci::{Circuit, Control, Gate, GateOperation, Operation};
+use quosep_qshrink::{
+    shrink, shrink_with_causal_cone, FailureOracle, OracleMetadata, OracleOutcome,
+    ReductionOperators, ShrinkConfig, ShrinkRequest, ShrinkResult, TraceMode,
+};
+use quosep_qsim::run_statevector;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ResourceCounts {
-    pub logical_qubits: u32,
-    pub classical_bits: u32,
+const FULL_COUNTING_QUBITS: u32 = 4;
+const FULL_WORK_QUBITS: u32 = 4;
+const COMPACT_COUNTING_QUBITS: u32 = 3;
+const COMPACT_WORK_QUBITS: u32 = 2;
+const PROBABILITY_TOLERANCE: f64 = 1.0e-8;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CircuitMetrics {
+    pub declared_qubits: u32,
+    pub active_qubits: usize,
     pub operations: usize,
     pub gates: usize,
     pub controlled_gates: usize,
     pub two_qubit_gates: usize,
-    pub gate_histogram: BTreeMap<&'static str, usize>,
+    pub gate_depth: usize,
+    pub gate_distribution: BTreeMap<String, usize>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct ResourceDelta {
-    pub qubits: SignedDelta,
-    pub operations: SignedDelta,
-    pub gates: SignedDelta,
-    pub controlled_gates: SignedDelta,
-    pub two_qubit_gates: SignedDelta,
+#[derive(Debug, Clone)]
+pub struct ExperimentResult {
+    pub name: String,
+    pub before: CircuitMetrics,
+    pub after: CircuitMetrics,
+    pub shrink: ShrinkResult,
+    pub preserved_probability: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct SignedDelta {
-    pub absolute: i64,
-    pub percent: Option<f64>,
+fn push_gate(circuit: &mut Circuit, gate: Gate, targets: Vec<u32>) {
+    circuit.operations.push(Operation::Gate(GateOperation::new(gate, targets)));
 }
 
-#[derive(Debug, Error)]
-pub enum MetricsError {
-    #[error("invalid QCI circuit: {0}")]
-    InvalidCircuit(#[from] quosep_qci::ValidationError),
+fn push_controlled_gate(circuit: &mut Circuit, gate: Gate, targets: Vec<u32>, control: u32) {
+    let mut operation = GateOperation::new(gate, targets);
+    operation.controls.push(Control { qubit: control, value: true });
+    circuit.operations.push(Operation::Gate(operation));
 }
 
-impl ResourceCounts {
-    pub fn from_circuit(circuit: &Circuit) -> Result<Self, MetricsError> {
-        circuit.validate()?;
-        let mut counts = Self {
-            logical_qubits: circuit.num_qubits,
-            classical_bits: circuit.num_clbits,
-            operations: circuit.operations.len(),
-            gates: 0,
-            controlled_gates: 0,
-            two_qubit_gates: 0,
-            gate_histogram: BTreeMap::new(),
-        };
+fn push_rotation(circuit: &mut Circuit, qubit: u32, angle: f64) {
+    let mut operation = GateOperation::new(Gate::Rz, vec![qubit]);
+    operation.params.push(quosep_qci::Parameter::angle_radians(angle));
+    circuit.operations.push(Operation::Gate(operation));
+}
 
-        for operation in &circuit.operations {
-            if let Operation::Gate(gate) = operation {
-                counts.gates += 1;
-                if !gate.controls.is_empty() {
-                    counts.controlled_gates += 1;
-                }
-                if gate.gate.arity() == 2 {
-                    counts.two_qubit_gates += 1;
-                }
-                *counts.gate_histogram.entry(gate_name(gate.gate)).or_default() += 1;
+/// Adds controlled phase exp(i * angle) on |11>, using QCI's controlled Rz.
+fn push_controlled_phase(circuit: &mut Circuit, control: u32, target: u32, angle: f64) {
+    let mut controlled = GateOperation::new(Gate::Rz, vec![target]);
+    controlled.params.push(quosep_qci::Parameter::angle_radians(angle));
+    controlled.controls.push(Control { qubit: control, value: true });
+    circuit.operations.push(Operation::Gate(controlled));
+    push_rotation(circuit, control, angle / 2.0);
+}
+
+/// Appends an inverse QFT for a little-endian counting register.
+fn append_inverse_qft(circuit: &mut Circuit, counting_qubits: u32) {
+    for low in 0..(counting_qubits / 2) {
+        let high = counting_qubits - 1 - low;
+        push_gate(circuit, Gate::Swap, vec![low, high]);
+    }
+    for target in (0..counting_qubits).rev() {
+        for control in ((target + 1)..counting_qubits).rev() {
+            let distance = control - target;
+            let angle = -std::f64::consts::PI / 2_f64.powi(distance as i32);
+            push_controlled_phase(circuit, control, target, angle);
+        }
+        push_gate(circuit, Gate::H, vec![target]);
+    }
+}
+
+/// Full four-bit multiplication by 2 modulo 15: rotate the work word left.
+/// This permutation is correct on all 16 computational basis states.
+pub fn build_full_shor_order_finding() -> Circuit {
+    let counting = FULL_COUNTING_QUBITS;
+    let work_start = counting;
+    let mut circuit = Circuit::new(counting + FULL_WORK_QUBITS);
+    for qubit in 0..counting {
+        push_gate(&mut circuit, Gate::H, vec![qubit]);
+    }
+    push_gate(&mut circuit, Gate::X, vec![work_start]);
+
+    // Controlled U^(2^j), with U|x> = |2x mod 15>.
+    for exponent_bit in 0..counting {
+        let shift = (1_u32 << exponent_bit) % FULL_WORK_QUBITS;
+        for _ in 0..shift {
+            for pair in (0..(FULL_WORK_QUBITS - 1)).rev() {
+                push_controlled_gate(
+                    &mut circuit,
+                    Gate::Swap,
+                    vec![work_start + pair, work_start + pair + 1],
+                    exponent_bit,
+                );
             }
         }
-        Ok(counts)
+    }
+    append_inverse_qft(&mut circuit, counting);
+    circuit
+}
+
+/// Two work qubits encode only the known orbit 1 -> 2 -> 4 -> 8 -> 1.
+/// The cycle 00 -> 01 -> 11 -> 10 -> 00 is X(high), then SWAP.
+/// This is not a general modular multiplier for arbitrary residues.
+pub fn build_orbit_encoded_shor_order_finding() -> Circuit {
+    let counting = COMPACT_COUNTING_QUBITS;
+    let work_low = counting;
+    let work_high = counting + 1;
+    let mut circuit = Circuit::new(counting + COMPACT_WORK_QUBITS);
+    for qubit in 0..counting {
+        push_gate(&mut circuit, Gate::H, vec![qubit]);
     }
 
-    pub fn delta_from(&self, baseline: &Self) -> ResourceDelta {
-        ResourceDelta {
-            qubits: signed_delta(baseline.logical_qubits, self.logical_qubits),
-            operations: signed_delta(baseline.operations, self.operations),
-            gates: signed_delta(baseline.gates, self.gates),
-            controlled_gates: signed_delta(baseline.controlled_gates, self.controlled_gates),
-            two_qubit_gates: signed_delta(baseline.two_qubit_gates, self.two_qubit_gates),
+    // |00> represents residue 1 in the four-state orbit basis.
+    for exponent_bit in 0..counting {
+        // U^(2^2) = U^4 = I, so the most-significant control needs no U gates.
+        if exponent_bit >= 2 {
+            continue;
+        }
+        let repetitions = 1_u32 << exponent_bit;
+        for _ in 0..repetitions {
+            push_controlled_gate(&mut circuit, Gate::X, vec![work_high], exponent_bit);
+            push_controlled_gate(
+                &mut circuit,
+                Gate::Swap,
+                vec![work_low, work_high],
+                exponent_bit,
+            );
+        }
+    }
+    append_inverse_qft(&mut circuit, counting);
+    circuit
+}
+
+pub fn measure_metrics(circuit: &Circuit) -> CircuitMetrics {
+    let mut active = vec![false; circuit.num_qubits as usize];
+    let mut last_layer = vec![0usize; circuit.num_qubits as usize];
+    let mut distribution = BTreeMap::new();
+    let mut gates = 0usize;
+    let mut controlled_gates = 0usize;
+    let mut two_qubit_gates = 0usize;
+    let mut depth = 0usize;
+
+    for operation in &circuit.operations {
+        let Operation::Gate(gate) = operation else { continue };
+        gates += 1;
+        *distribution.entry(format!("{:?}", gate.gate)).or_insert(0) += 1;
+        if !gate.controls.is_empty() { controlled_gates += 1; }
+        if gate.targets.len() + gate.controls.len() >= 2 { two_qubit_gates += 1; }
+
+        let operands = gate.targets.iter().copied()
+            .chain(gate.controls.iter().map(|control| control.qubit));
+        let mut layer = 0usize;
+        for qubit in operands.clone() {
+            active[qubit as usize] = true;
+            layer = layer.max(last_layer[qubit as usize]);
+        }
+        layer += 1;
+        for qubit in operands {
+            last_layer[qubit as usize] = layer;
+        }
+        depth = depth.max(layer);
+    }
+
+    CircuitMetrics {
+        declared_qubits: circuit.num_qubits,
+        active_qubits: active.into_iter().filter(|used| *used).count(),
+        operations: circuit.operations.len(),
+        gates,
+        controlled_gates,
+        two_qubit_gates,
+        gate_depth: depth,
+        gate_distribution: distribution,
+    }
+}
+
+/// QShrink preserves FAIL. Here FAIL means the exact expected Shor phase
+/// distribution is preserved; PASS means the candidate no longer demonstrates
+/// the order-four phase-estimation result.
+pub struct ShorPreservationOracle {
+    counting_qubits: u32,
+    expected_peaks: Vec<usize>,
+    last_preserved_probability: f64,
+}
+
+impl ShorPreservationOracle {
+    pub fn full() -> Self {
+        Self {
+            counting_qubits: FULL_COUNTING_QUBITS,
+            expected_peaks: vec![0, 4, 8, 12],
+            last_preserved_probability: 0.0,
+        }
+    }
+
+    pub fn orbit_encoded() -> Self {
+        Self {
+            counting_qubits: COMPACT_COUNTING_QUBITS,
+            expected_peaks: vec![0, 2, 4, 6],
+            last_preserved_probability: 0.0,
+        }
+    }
+
+    pub fn preserved_probability(&self) -> f64 { self.last_preserved_probability }
+
+    fn distribution(&self, circuit: &Circuit) -> Result<Vec<f64>, String> {
+        if circuit.num_qubits < self.counting_qubits {
+            return Err("candidate removed part of the counting register".into());
+        }
+        let state = run_statevector(circuit).map_err(|error| error.to_string())?;
+        let dimension = 1usize << self.counting_qubits;
+        let mask = dimension - 1;
+        let mut probabilities = vec![0.0; dimension];
+        for (basis, amplitude) in state.iter().enumerate() {
+            probabilities[basis & mask] += amplitude.norm_sqr();
+        }
+        Ok(probabilities)
+    }
+
+    fn preserves_distribution(&self, probabilities: &[f64]) -> bool {
+        let expected_probability = 1.0 / self.expected_peaks.len() as f64;
+        probabilities.iter().enumerate().all(|(index, actual)| {
+            let expected = if self.expected_peaks.contains(&index) {
+                expected_probability
+            } else {
+                0.0
+            };
+            (actual - expected).abs() <= PROBABILITY_TOLERANCE
+        })
+    }
+}
+
+impl FailureOracle for ShorPreservationOracle {
+    fn evaluate(&mut self, candidate: &Circuit) -> OracleOutcome {
+        match self.distribution(candidate) {
+            Ok(probabilities) => {
+                self.last_preserved_probability = self.expected_peaks.iter()
+                    .map(|&index| probabilities[index])
+                    .sum();
+                if self.preserves_distribution(&probabilities) {
+                    OracleOutcome::Fail
+                } else {
+                    OracleOutcome::Pass
+                }
+            }
+            Err(reason) => OracleOutcome::Inconclusive { reason },
         }
     }
 }
 
-fn signed_delta(before: impl Into<u64>, after: impl Into<u64>) -> SignedDelta {
-    let before = before.into();
-    let after = after.into();
-    SignedDelta {
-        absolute: after as i64 - before as i64,
-        percent: (before != 0).then(|| (after as f64 - before as f64) * 100.0 / before as f64),
-    }
+pub fn shrink_full_circuit(circuit: &Circuit) -> Result<ExperimentResult, String> {
+    run_shrink("full-4x4", circuit, ShorPreservationOracle::full(), false)
 }
 
-fn gate_name(gate: quosep_qci::Gate) -> &'static str {
-    use quosep_qci::Gate::*;
-    match gate {
-        I => "I", X => "X", Y => "Y", Z => "Z", H => "H", S => "S",
-        Sdg => "Sdg", T => "T", Tdg => "Tdg", Rx => "Rx", Ry => "Ry",
-        Rz => "Rz", Cz => "Cz", Swap => "Swap",
+pub fn shrink_orbit_encoded_circuit(circuit: &Circuit) -> Result<ExperimentResult, String> {
+    run_shrink("orbit-3x2", circuit, ShorPreservationOracle::orbit_encoded(), true)
+}
+
+fn run_shrink(
+    name: &str,
+    circuit: &Circuit,
+    mut oracle: ShorPreservationOracle,
+    use_causal_cone: bool,
+) -> Result<ExperimentResult, String> {
+    let before = measure_metrics(circuit);
+    let config = ShrinkConfig {
+        operators: ReductionOperators {
+            operation_deletion: true,
+            unused_qubit_removal: true,
+            proof_rewrites: false,
+        },
+        max_oracle_calls: Some(20_000),
+        wall_time_limit: Some(Duration::from_secs(30)),
+        inconclusive_retries: 0,
+        trace_mode: TraceMode::Full,
+        oracle_metadata: Some(OracleMetadata {
+            id: "shor-order-four-distribution".into(),
+            version: "1".into(),
+            configuration_fingerprint: None,
+        }),
+    };
+
+    let result = if use_causal_cone {
+        let outputs = quosep_qshrink::causal::CausalConeOutputs {
+            qubits: (0..COMPACT_COUNTING_QUBITS).collect(),
+            clbits: Vec::new(),
+        };
+        shrink_with_causal_cone(
+            ShrinkRequest { circuit, oracle: &mut oracle, config, cancellation: None },
+            &outputs,
+        )
+    } else {
+        shrink(ShrinkRequest { circuit, oracle: &mut oracle, config, cancellation: None })
     }
+    .map_err(|error| error.to_string())?;
+
+    // QShrink's final result is independently checked once more by the same oracle.
+    if oracle.evaluate(&result.circuit) != OracleOutcome::Fail {
+        return Err("final circuit failed the independent Shor distribution check".into());
+    }
+    let after = measure_metrics(&result.circuit);
+    let preserved_probability = oracle.preserved_probability();
+    Ok(ExperimentResult {
+        name: name.into(),
+        before,
+        after,
+        shrink: result,
+        preserved_probability,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quosep_qci::{Gate, GateOperation};
 
     #[test]
-    fn counts_qubits_operations_and_gate_classes() {
-        let mut circuit = Circuit::new(3);
-        circuit.operations.push(Operation::Gate(GateOperation::new(Gate::H, vec![0])));
-        let mut cx = GateOperation::new(Gate::X, vec![1]);
-        cx.controls.push(quosep_qci::Control { qubit: 0, value: true });
-        circuit.operations.push(Operation::Gate(cx));
-        circuit.operations.push(Operation::Barrier { qubits: vec![0, 1], op_id: None });
-
-        let counts = ResourceCounts::from_circuit(&circuit).unwrap();
-        assert_eq!(counts.logical_qubits, 3);
-        assert_eq!(counts.operations, 3);
-        assert_eq!(counts.gates, 2);
-        assert_eq!(counts.controlled_gates, 1);
-        assert_eq!(counts.two_qubit_gates, 0);
-        assert_eq!(counts.gate_histogram.get("H"), Some(&1));
-        assert_eq!(counts.gate_histogram.get("X"), Some(&1));
+    fn full_four_by_four_circuit_exposes_order_four_peaks() {
+        let circuit = build_full_shor_order_finding();
+        circuit.validate().unwrap();
+        let mut oracle = ShorPreservationOracle::full();
+        assert_eq!(oracle.evaluate(&circuit), OracleOutcome::Fail);
+        assert!((oracle.preserved_probability() - 1.0).abs() < PROBABILITY_TOLERANCE);
     }
 
     #[test]
-    fn reports_absolute_and_percentage_reduction() {
-        let before = ResourceCounts {
-            logical_qubits: 10, classical_bits: 0, operations: 100, gates: 100,
-            controlled_gates: 20, two_qubit_gates: 10, gate_histogram: BTreeMap::new(),
-        };
-        let after = ResourceCounts {
-            logical_qubits: 8, classical_bits: 0, operations: 75, gates: 75,
-            controlled_gates: 15, two_qubit_gates: 8, gate_histogram: BTreeMap::new(),
-        };
-        let delta = after.delta_from(&before);
-        assert_eq!(delta.qubits.absolute, -2);
-        assert_eq!(delta.qubits.percent, Some(-20.0));
-        assert_eq!(delta.operations.absolute, -25);
-        assert_eq!(delta.operations.percent, Some(-25.0));
+    fn orbit_encoded_circuit_exposes_order_four_peaks() {
+        let circuit = build_orbit_encoded_shor_order_finding();
+        circuit.validate().unwrap();
+        let mut oracle = ShorPreservationOracle::orbit_encoded();
+        assert_eq!(oracle.evaluate(&circuit), OracleOutcome::Fail);
+        assert!((oracle.preserved_probability() - 1.0).abs() < PROBABILITY_TOLERANCE);
+    }
+
+    #[test]
+    fn orbit_encoding_uses_fewer_qubits_than_full_circuit() {
+        let full = build_full_shor_order_finding();
+        let compact = build_orbit_encoded_shor_order_finding();
+        assert_eq!(full.num_qubits, 8);
+        assert_eq!(compact.num_qubits, 5);
+        assert!(compact.num_qubits < full.num_qubits);
+    }
+
+    #[test]
+    fn metrics_count_controlled_swaps_as_two_qubit_operations() {
+        let metrics = measure_metrics(&build_full_shor_order_finding());
+        assert!(metrics.controlled_gates > 0);
+        assert!(metrics.two_qubit_gates > 0);
+        assert_eq!(metrics.active_qubits, 8);
     }
 }
