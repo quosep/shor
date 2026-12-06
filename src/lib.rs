@@ -36,26 +36,38 @@ pub struct ExperimentResult {
 }
 
 fn push_gate(circuit: &mut Circuit, gate: Gate, targets: Vec<u32>) {
-    circuit.operations.push(Operation::Gate(GateOperation::new(gate, targets)));
+    circuit
+        .operations
+        .push(Operation::Gate(GateOperation::new(gate, targets)));
 }
 
 fn push_controlled_gate(circuit: &mut Circuit, gate: Gate, targets: Vec<u32>, control: u32) {
     let mut operation = GateOperation::new(gate, targets);
-    operation.controls.push(Control { qubit: control, value: true });
+    operation.controls.push(Control {
+        qubit: control,
+        value: true,
+    });
     circuit.operations.push(Operation::Gate(operation));
 }
 
 fn push_rotation(circuit: &mut Circuit, qubit: u32, angle: f64) {
     let mut operation = GateOperation::new(Gate::Rz, vec![qubit]);
-    operation.params.push(quosep_qci::Parameter::angle_radians(angle));
+    operation
+        .params
+        .push(quosep_qci::Parameter::angle_radians(angle));
     circuit.operations.push(Operation::Gate(operation));
 }
 
 /// Adds controlled phase exp(i * angle) on |11>, using QCI's controlled Rz.
 fn push_controlled_phase(circuit: &mut Circuit, control: u32, target: u32, angle: f64) {
     let mut controlled = GateOperation::new(Gate::Rz, vec![target]);
-    controlled.params.push(quosep_qci::Parameter::angle_radians(angle));
-    controlled.controls.push(Control { qubit: control, value: true });
+    controlled
+        .params
+        .push(quosep_qci::Parameter::angle_radians(angle));
+    controlled.controls.push(Control {
+        qubit: control,
+        value: true,
+    });
     circuit.operations.push(Operation::Gate(controlled));
     push_rotation(circuit, control, angle / 2.0);
 }
@@ -150,13 +162,22 @@ pub fn measure_metrics(circuit: &Circuit) -> CircuitMetrics {
     let mut depth = 0usize;
 
     for operation in &circuit.operations {
-        let Operation::Gate(gate) = operation else { continue };
+        let Operation::Gate(gate) = operation else {
+            continue;
+        };
         gates += 1;
         *distribution.entry(format!("{:?}", gate.gate)).or_insert(0) += 1;
-        if !gate.controls.is_empty() { controlled_gates += 1; }
-        if gate.targets.len() + gate.controls.len() >= 2 { two_qubit_gates += 1; }
+        if !gate.controls.is_empty() {
+            controlled_gates += 1;
+        }
+        if gate.targets.len() + gate.controls.len() >= 2 {
+            two_qubit_gates += 1;
+        }
 
-        let operands = gate.targets.iter().copied()
+        let operands = gate
+            .targets
+            .iter()
+            .copied()
             .chain(gate.controls.iter().map(|control| control.qubit));
         let mut layer = 0usize;
         for qubit in operands.clone() {
@@ -208,7 +229,9 @@ impl ShorPreservationOracle {
         }
     }
 
-    pub fn preserved_probability(&self) -> f64 { self.last_preserved_probability }
+    pub fn preserved_probability(&self) -> f64 {
+        self.last_preserved_probability
+    }
 
     fn distribution(&self, circuit: &Circuit) -> Result<Vec<f64>, String> {
         if circuit.num_qubits < self.counting_qubits {
@@ -241,7 +264,9 @@ impl FailureOracle for ShorPreservationOracle {
     fn evaluate(&mut self, candidate: &Circuit) -> OracleOutcome {
         match self.distribution(candidate) {
             Ok(probabilities) => {
-                self.last_preserved_probability = self.expected_peaks.iter()
+                self.last_preserved_probability = self
+                    .expected_peaks
+                    .iter()
                     .map(|&index| probabilities[index])
                     .sum();
                 if self.preserves_distribution(&probabilities) {
@@ -260,7 +285,12 @@ pub fn shrink_full_circuit(circuit: &Circuit) -> Result<ExperimentResult, String
 }
 
 pub fn shrink_orbit_encoded_circuit(circuit: &Circuit) -> Result<ExperimentResult, String> {
-    run_shrink("orbit-3x2", circuit, ShorPreservationOracle::orbit_encoded(), true)
+    run_shrink(
+        "orbit-3x2",
+        circuit,
+        ShorPreservationOracle::orbit_encoded(),
+        true,
+    )
 }
 
 fn run_shrink(
@@ -293,11 +323,21 @@ fn run_shrink(
             clbits: Vec::new(),
         };
         shrink_with_causal_cone(
-            ShrinkRequest { circuit, oracle: &mut oracle, config, cancellation: None },
+            ShrinkRequest {
+                circuit,
+                oracle: &mut oracle,
+                config,
+                cancellation: None,
+            },
             &outputs,
         )
     } else {
-        shrink(ShrinkRequest { circuit, oracle: &mut oracle, config, cancellation: None })
+        shrink(ShrinkRequest {
+            circuit,
+            oracle: &mut oracle,
+            config,
+            cancellation: None,
+        })
     }
     .map_err(|error| error.to_string())?;
 
