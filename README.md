@@ -18,7 +18,7 @@ Each baseline also contains a clearly marked two-X identity pair on one work qub
 QShrink is failure-preserving. The experiment adapter maps the desired preservation property to its FAIL outcome:
 
 - FAIL: the complete statevector matches the baseline up to global phase. This prevents a candidate from reproducing only the counting marginal after deleting the modular exponentiation.
-- PASS: any output-bin probability differs beyond tolerance.
+- PASS: the candidate statevector differs from the baseline beyond tolerance.
 - INCONCLUSIVE: simulation or candidate evaluation cannot be completed.
 
 The full representation expects probability 1/4 at outcomes 0, 4, 8, and 12. The orbit-encoded representation expects probability 1/4 at outcomes 0, 2, 4, and 6. All other bins must be zero. QSim's exact state-vector runner is used, and the final QShrink result is independently checked again.
@@ -38,7 +38,7 @@ Run:
 - Orbit-encoded representation: output-directed causal-cone proposal for the counting register, followed by ordinary QShrink operators.
 - QProof rewrites are disabled because the current formalized rewrite context does not cover the controlled-SWAP and parameterized phase operations used here.
 
-A completed QShrink result is 1-minimal only relative to the enabled operators and this exact probability-distribution oracle. It is not a globally minimum Shor circuit.
+A completed QShrink result is 1-minimal only relative to the enabled operators and this exact full-statevector oracle. It is not a globally minimum Shor circuit.
 
 ## Limitations
 
@@ -47,7 +47,7 @@ A completed QShrink result is 1-minimal only relative to the enabled operators a
 - The baseline is separately checked against the expected phase-estimation counting-register distribution. Candidate reduction uses the stronger complete-statevector comparison. Classical continued-fractions post-processing and factor extraction are not yet implemented.
 - Controlled-SWAP is counted as one logical QCI operation; no hardware-native decomposition or fault-tolerance cost is inferred.
 - Depth is a conservative wire-dependency estimate, not a calibrated hardware schedule.
-- The observable contract preserves the counting-register distribution, not every detail of the unobserved work-register state.
+- Full-state preservation is checked only for the one prepared input state; it does not establish unitary equivalence for every possible input.
 
 QCI, QSim, and QShrink are pinned to immutable Git revisions in Cargo.toml.
 
@@ -64,5 +64,5 @@ Controlled-gate counts changed from 15 to 6 in the full circuit and from 9 to 7 
 
 Important distinction: QShrink reduced gate operations but did not reduce qubit count within either representation. The 8-to-5 qubit reduction comes from the separately designed orbit encoding, which is specific to the known N=15, a=2 orbit. It is not a general-purpose Shor circuit transformation.
 
-The oracle compares the entire final statevector against the baseline up to global phase. A regression test confirms that deleting all operations (and thereby discarding modular exponentiation) is rejected, while removing the complete seeded X/X identity tail is accepted. Six unit tests passed, and CI verified formatting, Clippy, tests, and the executable experiment.
+The oracle compares the entire final statevector against the baseline up to global phase. A regression test confirms that deleting all operations (and thereby discarding modular exponentiation) is rejected, while removing the complete seeded X/X identity tail is accepted. Six unit tests passed, and CI verified formatting, Clippy, tests, and the executable experiment. See [CI run 27](https://github.com/quosep/shor-shrink/actions/runs/47607387172).
 
