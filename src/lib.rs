@@ -476,7 +476,9 @@ mod tests {
     fn oracle_accepts_removal_of_the_complete_identity_tail() {
         let circuit = build_full_shor_order_finding();
         let mut candidate = circuit.clone();
-        candidate.operations.truncate(candidate.operations.len() - 2);
+        candidate
+            .operations
+            .truncate(candidate.operations.len() - 2);
         let mut oracle = ShorPreservationOracle::full(&circuit).unwrap();
         assert_eq!(oracle.evaluate(&candidate), OracleOutcome::Fail);
     }
