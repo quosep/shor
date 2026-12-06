@@ -16,6 +16,8 @@ A two-qubit work register encodes only the orbit 1 -> 2 -> 4 -> 8 -> 1. The cycl
 
 The full circuit uses eight qubits. The orbit-encoded circuit uses five (three counting plus two work). This is an encoding-level comparison, not a QShrink-discovered qubit deletion. Reports must keep this distinction explicit.
 
+Both circuit builders append a two-gate local work-register epilogue after inverse QFT. It is deliberately included as a removable, output-irrelevant tail so the QShrink deletion pass has a concrete optimization target; the epilogue is not part of the canonical algorithm.
+
 ## Inverse QFT
 
 The counting register uses little-endian QCI qubit numbering. The inverse QFT is decomposed into bit-reversal SWAPs, controlled-phase operations, and Hadamards. A controlled phase is synthesized from a controlled Rz on the target and an Rz correction on the control wire. The ideal output-distribution tests cover the bit ordering and phase convention.
