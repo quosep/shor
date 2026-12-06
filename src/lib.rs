@@ -357,12 +357,8 @@ pub fn shrink_full_circuit(circuit: &Circuit) -> Result<ExperimentResult, String
 }
 
 pub fn shrink_orbit_encoded_circuit(circuit: &Circuit) -> Result<ExperimentResult, String> {
-    run_shrink(
-        "orbit-3x2",
-        circuit,
-        ShorPreservationOracle::orbit_encoded(),
-        true,
-    )
+    let oracle = ShorPreservationOracle::orbit_encoded(circuit)?;
+    run_shrink("orbit-3x2", circuit, oracle, true)
 }
 
 fn run_shrink(
