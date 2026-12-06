@@ -90,6 +90,14 @@ fn append_inverse_qft(circuit: &mut Circuit, counting_qubits: u32) {
     }
 }
 
+fn append_unobserved_work_tail(circuit: &mut Circuit, work_qubit: u32) {
+    // Deliberate output-irrelevant epilogue: local work-register gates after
+    // inverse QFT cannot change the counting-register marginal. QShrink should
+    // remove these two seeded operations under the declared observable oracle.
+    push_gate(circuit, Gate::X, vec![work_qubit]);
+    push_gate(circuit, Gate::Z, vec![work_qubit]);
+}
+
 /// Full four-bit multiplication by 2 modulo 15: rotate the work word left.
 /// This permutation is correct on all 16 computational basis states.
 pub fn build_full_shor_order_finding() -> Circuit {
@@ -116,6 +124,7 @@ pub fn build_full_shor_order_finding() -> Circuit {
         }
     }
     append_inverse_qft(&mut circuit, counting);
+    append_unobserved_work_tail(&mut circuit, work_start + 1);
     circuit
 }
 
@@ -149,6 +158,7 @@ pub fn build_orbit_encoded_shor_order_finding() -> Circuit {
         }
     }
     append_inverse_qft(&mut circuit, counting);
+    append_unobserved_work_tail(&mut circuit, work_low);
     circuit
 }
 
