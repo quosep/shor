@@ -42,7 +42,7 @@ Each arm records original/final resource counts, oracle decisions, termination s
 
 ## Interpretation
 
-A completed result is 1-minimal relative to enabled atomic operators and the exact probability-distribution oracle. It is not globally minimal. The full-statevector oracle preserves the prepared pure state up to global phase for this exact input state. It does not prove unitary equivalence on every possible input or equivalence for arbitrary downstream consumers.
+A completed result is 1-minimal relative to enabled atomic operators and the exact full-statevector oracle. It is not globally minimal. The full-statevector oracle preserves the prepared pure state up to global phase for this exact input state. It does not prove unitary equivalence on every possible input or equivalence for arbitrary downstream consumers.
 
 Logical controlled-SWAP counts are not native hardware gate counts. Gate depth is a conservative dependency estimate, not a device schedule. No physical runtime or fault-tolerance estimate is implied.
 
@@ -59,5 +59,5 @@ Both QShrink runs completed with status OneMinimal and the final expected-peak p
 
 Qubit count did not decrease within either QShrink run. The difference from eight to five qubits is caused by the manually selected orbit encoding, not by QShrink. The orbit encoding is specialized to the known order-four orbit for N=15, a=2.
 
-The oracle uses full statevector equality up to global phase for the prepared input state. It rejects a candidate that removes all operations, including modular exponentiation, and accepts removal of the complete X/X identity tail. Six unit tests passed; CI completed formatting, Clippy, tests, and the release experiment successfully.
+The oracle uses full statevector equality up to global phase for the prepared input state. It rejects a candidate that removes all operations, including modular exponentiation, and accepts removal of the complete X/X identity tail. Six unit tests passed; CI completed formatting, Clippy, tests, and the release experiment successfully ([run 27](https://github.com/quosep/shor-shrink/actions/runs/47607387172)).
 
