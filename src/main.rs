@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Shor order finding: N=15, a=2, expected order r=4");
     print_metrics("full-4x4/before", &measure_metrics(&full));
-    print_metrics("orbit-2x2/before", &measure_metrics(&compact));
+    print_metrics("orbit-3x2/before", &measure_metrics(&compact));
 
     let full_result = shrink_full_circuit(&full)?;
     print_metrics("full-4x4/after", &full_result.after);
