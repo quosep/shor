@@ -144,11 +144,31 @@ fn append_inverse_qft(circuit: &mut Circuit, counting_qubits: u32) {
 }
 
 fn append_unobserved_work_tail(circuit: &mut Circuit, work_qubit: u32) {
-    // Deliberate output-irrelevant epilogue: local work-register gates after
-    // inverse QFT cannot change the counting-register marginal. QShrink should
-    // remove these two seeded operations under the declared observable oracle.
+    // Deliberate identity epilogue after inverse QFT. The X/X pair and the
+    // controlled Rz(+theta)/Rz(-theta) pair are formal reduction targets,
+    // not part of the canonical Shor algorithm.
     push_gate(circuit, Gate::X, vec![work_qubit]);
     push_gate(circuit, Gate::X, vec![work_qubit]);
+
+    let mut rotation = GateOperation::new(Gate::Rz, vec![work_qubit]);
+    rotation.controls.push(Control {
+        qubit: 0,
+        value: true,
+    });
+    rotation
+        .params
+        .push(quosep_qci::Parameter::angle_radians(0.375));
+    circuit.operations.push(Operation::Gate(rotation));
+
+    let mut inverse = GateOperation::new(Gate::Rz, vec![work_qubit]);
+    inverse.controls.push(Control {
+        qubit: 0,
+        value: true,
+    });
+    inverse
+        .params
+        .push(quosep_qci::Parameter::angle_radians(-0.375));
+    circuit.operations.push(Operation::Gate(inverse));
 }
 
 /// Full four-bit multiplication by 2 modulo 15: rotate the work word left.
