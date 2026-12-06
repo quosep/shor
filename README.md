@@ -11,6 +11,8 @@ The first target is N=15 and a=2, whose multiplicative order is r=4. Two explici
 
 The representations use 8 and 5 logical qubits. This is an encoding-level comparison, not a reduction discovered by QShrink. QShrink is run separately on each circuit.
 
+Each baseline also contains a clearly marked two-gate, work-register-only epilogue after inverse QFT. It is deliberately irrelevant to the counting-register observable and serves as a known removable tail for validating QShrink's observable-preserving deletion; it is not part of the canonical Shor algorithm.
+
 ## Oracle contract
 
 QShrink is failure-preserving. The experiment adapter maps the desired preservation property to its FAIL outcome:
