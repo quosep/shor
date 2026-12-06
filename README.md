@@ -1,109 +1,50 @@
-# Quosep Shor Shrink Experiments
+# quosep-shor-shrink
 
-A reproducible research harness for measuring whether QShrink can reduce the
-resource footprint of small, explicitly specified Shor order-finding circuits.
+A reproducible experiment harness for reducing Shor order-finding circuits with QShrink.
 
-This repository is an experiment driver, not a new simulator or optimizer:
-- QCI owns the circuit representation.
-- QSim provides the reference state-vector execution used by small-instance
-  equivalence checks.
-- QShrink proposes and validates reductions through a caller-owned
-  `FailureOracle`.
-- QProof-backed rewrites remain opt-in and are reported separately from
-  oracle-preserving deletions.
+## Implemented instance
 
-## Research question
+The first experiment targets N=15 and a=2, whose multiplicative order is r=4. It builds two explicit QCI circuits:
 
-Can QShrink reduce either (a) the number of logical qubits or (b) the number
-of QCI operations in a Shor order-finding circuit while preserving its
-observable order-finding result?
+- Full representation: four counting qubits and four work qubits. The work-register modular multiplication by 2 modulo 15 is a cyclic rotation of the four-bit word. This permutation is correct for all 16 work-register basis states, including 0 and 15.
+- Orbit-encoded representation: three counting qubits and two work qubits. The work register encodes only the four-element orbit 1 -> 2 -> 4 -> 8 -> 1. The controlled cycle is implemented using QCI controlled-X and controlled-SWAP operations. This is an exact phase-estimation representation of the known orbit, but it is not a general modular multiplier for arbitrary residues.
 
-These are separate metrics. Removing an unused qubit does not necessarily
-reduce gate count, and deleting gates does not necessarily reduce qubit count.
-Every reported candidate must be checked against the same observable contract.
+The two representations use 8 and 5 logical qubits respectively. This 8-to-5 comparison is an algorithm/representation-level encoding optimization, not a transformation discovered by QShrink. The QShrink reductions are measured independently within each representation.
 
-## First instance
+## Oracle contract
 
-The initial target is the pedagogical order-finding instance (N=15, a=2),
-whose multiplicative order is (r=4). This is deliberately a small,
-classically checkable circuit instance, not a claim about practical factoring
-or a scalable implementation.
+QShrink is a failure-preserving reducer. The experiment adapter therefore maps the desired property to its FAIL outcome:
 
-The experiment must distinguish:
-1. the mathematical order-finding specification;
-2. the concrete QCI gate circuit (including reversible modular arithmetic);
-3. the measured output distribution;
-4. the QShrink reduction trace and its oracle verdicts.
+- FAIL: the exact counting-register probability distribution still matches the order-four phase-estimation distribution.
+- PASS: at least one output-bin probability differs beyond tolerance.
+- INCONCLUSIVE: simulation or candidate evaluation cannot be completed.
 
-An abstract modular-exponentiation box is not counted as a gate-level
-implementation. Resource numbers are only meaningful after modular
-multiplication has been decomposed into QCI-supported gates.
+The full representation expects probabilities 1/4 at counting outcomes 0, 4, 8, and 12, and zero elsewhere. The orbit-encoded representation expects probabilities 1/4 at outcomes 0, 2, 4, and 6, and zero elsewhere. QSim's exact state-vector runner is used; no finite-shot sampling is involved. The final QShrink circuit is evaluated independently once more before it is reported.
 
-## Correctness contract
+## Resource metrics
 
-The baseline circuit is evaluated first. The oracle defines FAIL as
-"the candidate preserves the baseline's designated order-finding observable
-within the configured numerical tolerance." PASS means the observable changed.
-Execution errors, unsupported operations, and numerical ambiguity are
-INCONCLUSIVE, never FAIL.
+The executable reports declared and active qubits, QCI operation count, gate count, controlled-gate count, two-qubit logical operation count, ASAP dependency depth, and gate distribution. The two-qubit metric counts target and control operands, so controlled one-target gates are included.
 
-For deterministic state-vector checks, compare the probability marginal of
-the designated counting register rather than raw state-vector amplitudes:
-global phase and unobserved work-register details are not part of the output
-contract. A later sampled-measurement experiment should use a fixed seed set
-and an explicitly stated statistical acceptance policy.
+Run:
 
-The oracle must also reject candidates that no longer satisfy the structural
-requirements of the experiment (register mapping, output register, or
-required work-state preparation). A successful QShrink result is only
-1-minimal relative to enabled operators and this oracle; it is not a globally
-minimum Shor circuit.
+    cargo run --release
+    cargo test
 
-## Metrics
+## Reduction strategy
 
-Every run should record:
-- logical qubits before/after;
-- total QCI operations and gate operations before/after;
-- gate histogram and two-qubit / controlled-gate counts;
-- depth and critical path (computed by QReport when integrated);
-- oracle calls, accepted/rejected/inconclusive candidates;
-- QShrink status, termination reason, enabled operators and proof context;
-- baseline/final circuit fingerprints and exact component revisions.
+- Full representation: ordinary QShrink operation deletion and unused-qubit removal.
+- Orbit-encoded representation: output-directed causal-cone reduction followed by the same QShrink operators.
+- QProof rewrites are disabled. The current QProof-backed rewrite context does not cover the controlled-SWAP and parameterized phase operations in these circuits.
 
-Report absolute and percentage deltas separately. Never infer physical hardware
-cost directly from logical qubit or gate counts.
+A completed QShrink result is 1-minimal only relative to the enabled operators and this exact distribution oracle. It is not a globally minimum Shor circuit.
 
-## Reduction phases
+## Important limitations
 
-1. Establish a gate-level baseline and verify its ideal output distribution.
-2. Run ordinary QShrink (operation deletion and unused-qubit removal).
-3. Run output-directed causal-cone reduction with an explicitly declared
-   counting-register output contract.
-4. Run opt-in QProof rewrites as a separate experiment arm.
-5. Compare all arms against the same baseline oracle and report only verified
-   results.
+- This is a small order-finding experiment for a known N=15, a=2 instance, not a scalable factoring implementation.
+- The orbit-encoded representation assumes the orbit is known. Its lower qubit count must not be presented as a general-purpose reduction of modular exponentiation.
+- The oracle verifies the phase-estimation counting-register distribution. It does not yet run classical continued-fractions post-processing or derive factors.
+- Controlled-SWAP is counted as one logical QCI operation. No native gate decomposition or hardware fault-tolerance cost is inferred.
+- The reported depth is a conservative wire-dependency estimate, not a calibrated hardware schedule.
+- The experiment preserves the counting-register distribution, not necessarily every detail of the unobserved work-register state.
 
-The QProof rewrite context currently excludes parameterized rotations,
-measurement, reset, barriers, CZ/SWAP, and classical bits. A conventional
-Shor circuit contains controlled phase rotations and modular arithmetic, so
-proof-rewrite coverage is expected to be limited until the relevant formal
-semantics are added. Do not silently treat unavailable proof context as
-verified.
-
-## Current implementation status
-
-This repository is initialized with the experiment contract and pinned
-component dependencies. The gate-level Shor circuit generator, executable
-oracle, and measured baseline/reduction results are not yet implemented.
-Consequently, there are no resource-reduction numbers to report yet.
-
-## Validation
-
-```sh
-cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo test --all-targets
-```
-
-See the platform-level QShrink contract:
-https://github.com/quosep/docs/blob/main/specifications/qshrink.md
+QCI, QSim, and QShrink are pinned to immutable Git revisions in Cargo.toml.
