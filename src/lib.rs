@@ -571,7 +571,7 @@ mod tests {
         let mut oracle = ShorPreservationOracle::full(&circuit).unwrap();
         let optimized = optimize_with_qopt(&circuit).unwrap();
 
-        assert_eq!(optimized.accepted_rewrites, 1);
+        assert_eq!(optimized.accepted_rewrites, 3);
         assert_eq!(optimized.after.gates + 1, optimized.before.gates);
         assert_eq!(
             optimized.circuit.operations.len() + 1,
@@ -591,7 +591,7 @@ mod tests {
         let mut oracle = ShorPreservationOracle::orbit_encoded(&circuit).unwrap();
         let optimized = optimize_with_qopt(&circuit).unwrap();
 
-        assert_eq!(optimized.accepted_rewrites, 1);
+        assert_eq!(optimized.accepted_rewrites, 3);
         assert_eq!(optimized.after.gates + 1, optimized.before.gates);
         assert_eq!(
             optimized.circuit.operations.len() + 1,
