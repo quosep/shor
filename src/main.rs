@@ -31,14 +31,14 @@ fn print_qopt(label: &str, result: &QOptExperimentResult) {
 fn print_shrink(label: &str, result: &ExperimentResult) {
     print_metrics(label, &result.after);
     println!(
-        "  status={:?} termination={:?} oracle_calls={} preserved_probability={:.12} proof_context={:?} proof_catalog={:?} proof_source_revision={:?}",
+        "  status={:?} termination={:?} oracle_calls={} preserved_probability={:.12} proof_context={:?} qproof_version={:?} qproof_source_revision={:?}",
         result.shrink.status,
         result.shrink.termination_reason,
         result.shrink.oracle_calls,
         result.preserved_probability,
         result.shrink.proof_context_status,
-        result.shrink.proof_catalog_revision,
-        result.shrink.proof_catalog_source_revision
+        result.shrink.qproof_version,
+        result.shrink.qproof_source_revision
     );
     for entry in result.shrink.trace.iter().filter(|entry| entry.accepted) {
         println!("  accepted_reduction={:?}", entry.reduction);
