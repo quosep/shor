@@ -4,10 +4,10 @@ A reproducible experiment harness that applies generic, proof-gated QOpt rewrite
 
 ## Implemented instances
 
-The first target is N=15 and a=2, whose multiplicative order is r=4. Two explicit QCI circuits are generated:
+The first target is $N=15$ and $a=2$, whose multiplicative order is $r=4$. Two explicit QCI circuits are generated:
 
-- **Full representation:** four counting qubits and four work qubits. Multiplication by 2 modulo 15 is implemented as a cyclic rotation of the four-bit work word. This is a permutation over all 16 basis states, including 0 and 15.
-- **Orbit-encoded representation:** three counting qubits and two work qubits. The work register encodes only the four-state orbit 1 -> 2 -> 4 -> 8 -> 1. Its controlled cycle is implemented with QCI controlled-X and controlled-SWAP gates. This is exact for the known orbit, but is not a general modular multiplier for arbitrary residues.
+- **Full representation:** four counting qubits and four work qubits. Multiplication by $2\bmod 15$ is implemented as a cyclic rotation of the four-bit work word. This is a permutation over all 16 basis states, including 0 and 15.
+- **Orbit-encoded representation:** three counting qubits and two work qubits. The work register encodes only the four-state orbit $1\to2\to4\to8\to1$. Its controlled cycle is implemented with QCI controlled-X and controlled-SWAP gates. This is exact for the known orbit, but is not a general modular multiplier for arbitrary residues.
 
 The representations use 8 and 5 logical qubits. This is an encoding-level comparison, not a qubit reduction discovered by QOpt or QShrink.
 
@@ -34,7 +34,7 @@ QShrink is failure-preserving. The experiment adapter maps the desired preservat
 - **PASS:** the candidate statevector differs from the baseline beyond tolerance.
 - **INCONCLUSIVE:** simulation or candidate evaluation cannot be completed.
 
-The full representation expects probability 1/4 at outcomes 0, 4, 8, and 12. The orbit-encoded representation expects probability 1/4 at outcomes 0, 2, 4, and 6. All other bins must be zero. QSim's statevector runner is used, and final QShrink results are checked again.
+The full representation expects probability $1/4$ at outcomes 0, 4, 8, and 12. The orbit-encoded representation expects probability 1/4 at outcomes 0, 2, 4, and 6. All other bins must be zero. QSim's statevector runner is used, and final QShrink results are checked again.
 
 ## Resource metrics
 
@@ -47,7 +47,7 @@ QOpt-only counts the X/X -> I replacement as one fewer operation. QShrink-only a
 | Full 4+4 | 8 qubits, 34 gates, 17 two-qubit, depth 18 | 8 qubits, 33 gates, 17 two-qubit, depth 18 | 8 qubits, 18 gates, 8 two-qubit, depth 10 | 8 qubits, 18 gates, 8 two-qubit, depth 10 |
 | Orbit 3+2 | 5 qubits, 21 gates, 10 two-qubit, depth 12 | 5 qubits, 20 gates, 10 two-qubit, depth 12 | 5 qubits, 15 gates, 8 two-qubit, depth 10 | 5 qubits, 15 gates, 8 two-qubit, depth 10 |
 
-QOpt accepted one `pauli.x.involution` rewrite in each circuit and QSim confirmed statevector preservation with expected peak probability 1.0. The full representation's QOpt candidate used source indices [32, 33]; the orbit-encoded candidate used [19, 20].
+QOpt accepted one `pauli.x.involution` rewrite in each circuit and QSim confirmed statevector preservation with expected peak probability $1.0$. The full representation's QOpt candidate used source indices `[32, 33]`; the orbit-encoded candidate used [19, 20].
 
 Both QShrink paths reached `OneMinimal` with termination `Completed` and preserved probability 1.0. The full representation used 228 oracle calls in the QShrink-only path and 187 after QOpt; the orbit-encoded path used 86 in both. These are measurements for this particular deterministic oracle and circuit, not general performance claims.
 
@@ -58,7 +58,7 @@ Run:
 
 ## Limitations
 
-- This is a small order-finding experiment for a known N=15, a=2 instance, not a scalable factoring implementation.
+- This is a small order-finding experiment for a known $N=15$, $a=2$ instance, not a scalable factoring implementation.
 - The orbit encoding assumes the orbit is known. Its smaller qubit count must not be presented as a general reduction for arbitrary modular exponentiation.
 - QOpt did not reduce the qubit count, and the QOpt -> QShrink pipeline did not improve the final gate counts over QShrink alone in these runs.
 - The baseline is separately checked against the expected phase-estimation counting-register distribution. Candidate reduction uses the stronger complete-statevector comparison. Classical continued-fractions post-processing and factor extraction are not yet implemented.
@@ -70,4 +70,4 @@ QCI, QOpt, QProof, QSim, and QShrink are pinned to immutable Git revisions in Ca
 
 ## Latest verified run
 
-[Shor experiment CI](https://github.com/quosep/shor-shrink/actions/runs/47615430793) passed formatting, Clippy with warnings denied, all 8 tests, and the release experiment. Both QOpt and QShrink reported a Verified QProof context using the same pinned QProof source revision.
+[Shor experiment CI](https://github.com/quosep/shor/actions/runs/47632053307) passed formatting, Clippy with warnings denied, all 8 tests, and the release experiment. Both QOpt and QShrink reported a Verified QProof context using the same pinned QProof source revision.
