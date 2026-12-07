@@ -70,4 +70,4 @@ QCI, QOpt, QProof, QSim, and QShrink are pinned to immutable Git revisions in Ca
 
 ## Latest verified run
 
-[Shor experiment CI](https://github.com/quosep/shor/actions/runs/47632053307) passed formatting, Clippy with warnings denied, all 8 tests, and the release experiment. Both QOpt and QShrink reported a Verified QProof context using the same pinned QProof source revision.
+[Shor experiment CI](https://github.com/quosep/shor/actions/runs/47779337927) passed formatting, Clippy with warnings denied, all 8 tests, and the release experiment. Both QOpt and QShrink reported a Verified QProof context using the same pinned QProof source revision.
