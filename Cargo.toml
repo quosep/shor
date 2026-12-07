@@ -1,6 +1,6 @@
 [package]
 name = "quosep-shor-shrink"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Shor order-finding circuit resource-reduction experiments for Quosep"
 license = "Apache-2.0"
