@@ -7,6 +7,6 @@ license = "Apache-2.0"
 
 [dependencies]
 quosep-qci = { git = "https://github.com/quosep/qci", rev = "58230c4e90c189a62f125ded9116c4f4eea54140" }
-quosep-qopt = { git = "https://github.com/quosep/qopt", rev = "6ace25b901f67b980a458c208d75c82d2a69cbad" }
-quosep-qshrink = { git = "https://github.com/quosep/qshrink", rev = "7a3c9e7d41e575a4ab6646a92664afcc9b66145c" }
+quosep-qopt = { git = "https://github.com/quosep/qopt", rev = "cbfb44cafac9f56c281aa1575339041ff1170489" }
+quosep-qshrink = { git = "https://github.com/quosep/qshrink", rev = "22f8f179bddc502a9ae78fb5c8c99f170b8e4516" }
 quosep-qsim = { git = "https://github.com/quosep/qsim", rev = "b62c496c02452ece42db77589fecb08f0cb7e66d" }
